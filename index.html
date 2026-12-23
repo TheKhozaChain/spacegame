@@ -1,431 +1,84 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AI SPACE DEFENDER</title>
-  <!-- Load p5.js libraries -->
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.4.0/p5.js"></script>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/p5.js/1.4.0/addons/p5.sound.min.js"></script>
-  
-  <style>
-    body {
-      margin: 0;
-      padding: 0;
-      display: flex;
-      justify-content: center;
-      align-items: center;
-      height: 100vh;
-      background-color: #000;
-      color: #fff;
-      font-family: Arial, sans-serif;
-    }
-    canvas {
-      display: block;
-    }
-    #email-input {
-      position: absolute;
-      top: 50%;
-      left: 50%;
-      transform: translate(-50%, -50%);
-      background-color: rgba(0, 0, 0, 0.8);
-      padding: 20px;
-      border-radius: 10px;
-      border: 2px solid #0066ff;
-      display: none;
-      width: 300px;
-      text-align: center;
-    }
-    input, button {
-      margin: 10px 0;
-      padding: 8px;
-      width: 100%;
-    }
-    button {
-      background-color: #0066ff;
-      color: white;
-      border: none;
-      cursor: pointer;
-      border-radius: 5px;
-    }
-    button:hover {
-      background-color: #0055cc;
-    }
-    .error {
-      color: #ff3333;
-    }
-    .success {
-      color: #33cc33;
-    }
-    #version-indicator {
-      position: absolute;
-      bottom: 5px;
-      right: 5px;
-      font-size: 10px;
-      color: #666;
-      z-index: 1000;
-      display: none;
-    }
-  </style>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>AI Space Defender</title>
+<meta name="claude:search" content="AI Space Defender is a 3D arcade space shooter, a shoot 'em up or bullet hell in the browser. You defend a burning night-side Earth across 20 waves and 4 bosses against an AI that studies how you play and adapts between waves. Graze bullets to slow time, draft upgrades, and chase a high score. Dark cinematic space look with glowing coral enemies.">
+<meta name="description" content="A 3D arcade shooter against an AI that learns how you play.">
+<meta name="theme-color" content="#050a10">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Extra+Condensed:wght@500;700;900&family=Saira+Semi+Condensed:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="css/style.css">
 </head>
 <body>
-  <div id="email-input">
-    <h3>Submit Your Score</h3>
-    <input type="email" id="player-email" placeholder="Enter your email">
-    <p id="input-message"></p>
-    <button id="submit-score">Submit</button>
-    <button id="cancel-submit">Cancel</button>
-    <button id="share-button" style="display: none;">Share on Twitter</button>
-  </div>
-  <div id="version-indicator" style="display: none;">v1.0.9 (CORS Fix)</div>
-  
-  <!-- DIRECT API APPROACH: Use fetch to communicate with Supabase -->
-  <script>
-    // Supabase API configuration
-    const SUPABASE_URL = 'https://gnhtszddvxzszcipcydh.supabase.co';
-    const SUPABASE_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImduaHRzemRkdnh6c3pjaXBjeWRoIiwicm9sZSI6ImFub24iLCJpYXQiOjE3NDA1NTAxMTksImV4cCI6MjA1NjEyNjExOX0.cF8U1uJxRt1nuoBax6K8PTs5kZGYMEfeRN77bzi9thE';
-    
-    // Make them available globally
-    window.SUPABASE_URL = SUPABASE_URL;
-    window.SUPABASE_KEY = SUPABASE_KEY;
-    
-    // CORS-friendly API client for Supabase
-    window.supabaseApi = {
-      // Common headers for all requests
-      getHeaders() {
-        return {
-          'apikey': SUPABASE_KEY,
-          'Authorization': `Bearer ${SUPABASE_KEY}`,
-          'Content-Type': 'application/json',
-          'Accept': 'application/json'
-        };
-      },
-      
-      // Fetch leaderboard data
-      async getLeaderboard() {
-        try {
-          console.log("Fetching leaderboard data from Supabase...");
-          
-          // Use a more reliable approach with better error handling and cache busting
-          const cacheBuster = new Date().getTime();
-          const response = await fetch(`${SUPABASE_URL}/rest/v1/leaderboard?select=*&order=score.desc&limit=100&cacheBuster=${cacheBuster}`, {
-            method: 'GET',
-            headers: this.getHeaders(),
-            mode: 'cors', // Explicitly set CORS mode
-            cache: 'no-cache' // Prevent caching to ensure fresh data
-          });
-          
-          if (!response.ok) {
-            const errorText = await response.text();
-            console.error("API error response:", errorText);
-            throw new Error(`API error: ${response.status}`);
-          }
-          
-          const data = await response.json();
-          console.log("Leaderboard data fetched successfully:", data.length, "entries");
-          
-          // Store the API data in localStorage as a backup
-          if (data && data.length > 0) {
-            try {
-              // Mark these as API entries
-              const markedData = data.map(entry => ({
-                ...entry,
-                is_api: true,
-                last_fetched: new Date().toISOString()
-              }));
-              
-              localStorage.setItem('spaceGameApiLeaderboard', JSON.stringify(markedData));
-              console.log("API leaderboard data cached to localStorage");
-            } catch (e) {
-              console.warn("Failed to cache API data to localStorage:", e);
-            }
-          }
-          
-          return data;
-        } catch (error) {
-          console.error("Error fetching leaderboard:", error);
-          
-          // Try to use cached API data from localStorage as fallback
-          try {
-            const cachedApiData = localStorage.getItem('spaceGameApiLeaderboard');
-            if (cachedApiData) {
-              const parsedData = JSON.parse(cachedApiData);
-              console.log("Using cached API data from localStorage:", parsedData.length, "entries");
-              return parsedData;
-            }
-          } catch (e) {
-            console.error("Error reading cached API data:", e);
-          }
-          
-          // Return empty array instead of throwing to prevent UI errors
-          return [];
-        }
-      },
-      
-      // Add a score to the leaderboard
-      async addScore(email, score, level, enemiesDestroyed) {
-        try {
-          const payload = {
-            player_email: email,
-            score: score,
-            level_reached: level,
-            enemies_destroyed: enemiesDestroyed
-          };
-          
-          console.log("Submitting score to Supabase:", payload);
-          
-          // Use a more reliable approach with better error handling
-          const response = await fetch(`${SUPABASE_URL}/rest/v1/leaderboard`, {
-            method: 'POST',
-            headers: {
-              ...this.getHeaders(),
-              'Prefer': 'return=minimal'
-            },
-            body: JSON.stringify(payload),
-            mode: 'cors' // Explicitly set CORS mode
-          });
-          
-          if (!response.ok) {
-            let errorMessage = `API error: ${response.status}`;
-            try {
-              const errorText = await response.text();
-              console.error("API error response:", errorText);
-              if (errorText) {
-                errorMessage += ` - ${errorText}`;
-              }
-            } catch (e) {
-              console.error("Could not parse error response:", e);
-            }
-            throw new Error(errorMessage);
-          }
-          
-          console.log("Score submitted successfully to Supabase");
-          
-          // Also save this successful submission to localStorage as a backup
-          this.fallbackToLocalStorage(email, score, level, enemiesDestroyed, true);
-          
-          return { success: true };
-        } catch (error) {
-          console.error("Error submitting score to Supabase:", error);
-          throw error;
-        }
-      },
-      
-      // Fallback to localStorage if API fails, or store as backup if successful API submission
-      fallbackToLocalStorage(email, score, level, enemiesDestroyed, wasApiSuccessful = false) {
-        try {
-          console.log(wasApiSuccessful ? 
-            "Backing up successful API submission to localStorage" : 
-            "Falling back to localStorage for score submission");
-          
-          // Get current leaderboard from localStorage
-          let leaderboard = [];
-          try {
-            const storedData = localStorage.getItem('spaceGameLeaderboard');
-            if (storedData) {
-              leaderboard = JSON.parse(storedData);
-            }
-          } catch (e) {
-            console.error("Error reading from localStorage:", e);
-            leaderboard = [];
-          }
-          
-          // Add new entry
-          const newEntry = {
-            player_email: email,
-            score: score,
-            level_reached: level,
-            enemies_destroyed: enemiesDestroyed,
-            created_at: new Date().toISOString(),
-            is_local: !wasApiSuccessful, // Mark as local only if API failed
-            is_api: wasApiSuccessful     // Mark as API if it was successful
-          };
-          
-          // Check if this email already exists
-          const existingIndex = leaderboard.findIndex(entry => entry.player_email === email);
-          
-          // If email exists and new score is higher, replace it
-          if (existingIndex >= 0) {
-            if (leaderboard[existingIndex].score < score) {
-              leaderboard[existingIndex] = newEntry;
-            }
-          } else {
-            // Otherwise add new entry
-            leaderboard.push(newEntry);
-          }
-          
-          // Sort by score (highest first)
-          leaderboard.sort((a, b) => b.score - a.score);
-          
-          // Keep only top 100 scores
-          if (leaderboard.length > 100) {
-            leaderboard = leaderboard.slice(0, 100);
-          }
-          
-          // Save back to localStorage
-          localStorage.setItem('spaceGameLeaderboard', JSON.stringify(leaderboard));
-          
-          return { success: true, isLocal: !wasApiSuccessful };
-        } catch (error) {
-          console.error("Error with localStorage fallback:", error);
-          return { success: false, error: error.message };
-        }
-      }
-    };
-    
-    // Test the API connection on page load
-    window.addEventListener('load', async function() {
-      try {
-        console.log("Testing Supabase API connection...");
-        const testStart = Date.now();
-        
-        // First, try to fetch the leaderboard data
-        const data = await window.supabaseApi.getLeaderboard();
-        
-        const testEnd = Date.now();
-        const testTime = testEnd - testStart;
-        
-        if (data && data.length > 0) {
-          console.log(`Supabase API connection successful (${testTime}ms), ${data.length} entries found`);
-          document.getElementById('version-indicator').textContent += ` (API OK: ${data.length} entries)`;
-        } else {
-          console.warn(`Supabase API returned empty data after ${testTime}ms`);
-          
-          // Try to make a simple fetch without full processing to test pure connectivity
-          const simpleTestStart = Date.now();
-          try {
-            const headers = window.supabaseApi.getHeaders();
-            const response = await fetch(`${SUPABASE_URL}/rest/v1/leaderboard?limit=1`, {
-              method: 'GET',
-              headers,
-              mode: 'cors',
-              cache: 'no-cache'
-            });
-            
-            const simpleTestEnd = Date.now();
-            const simpleTestTime = simpleTestEnd - simpleTestStart;
-            
-            if (response.ok) {
-              const simpleData = await response.json();
-              console.log(`Simple API test successful (${simpleTestTime}ms), connection works but no data`);
-              document.getElementById('version-indicator').textContent += " (API OK: No Data)";
-            } else {
-              console.warn(`Simple API test failed after ${simpleTestTime}ms: ${response.status}`);
-              document.getElementById('version-indicator').textContent += ` (API Error: ${response.status})`;
-            }
-          } catch (simpleError) {
-            console.error("Simple API test failed:", simpleError);
-            document.getElementById('version-indicator').textContent += " (API Connection Failed)";
-          }
-        }
-      } catch (error) {
-        console.error("Supabase API connection failed:", error);
-        document.getElementById('version-indicator').textContent += " (API Error)";
-        
-        // Attempt to load any cached API data to verify if we have backup data
-        try {
-          const cachedApiData = localStorage.getItem('spaceGameApiLeaderboard');
-          if (cachedApiData) {
-            const parsedData = JSON.parse(cachedApiData);
-            if (parsedData && parsedData.length > 0) {
-              console.log("Found cached API data:", parsedData.length, "entries");
-              document.getElementById('version-indicator').textContent += ` (Using ${parsedData.length} cached entries)`;
-            }
-          }
-        } catch (e) {
-          console.error("Error checking cached API data:", e);
-        }
-      }
-    });
-  </script>
-  
-  <!-- Portal system for Vibe Jam -->
-  <script>
-    // Store portal parameters globally for use in the game
-    window.portalParams = {
-      fromPortal: false,
-      username: '',
-      color: '',
-      speed: 0,
-      referrer: '',
-      portalActive: true
-    };
-    
-    // Function to get URL parameters
-    function getUrlParams() {
-      const urlParams = new URLSearchParams(window.location.search);
-      const params = {};
-      
-      // Check if coming from portal
-      params.fromPortal = urlParams.has('portal') && urlParams.get('portal') === 'true';
-      
-      // Get player parameters
-      params.username = urlParams.get('username') || '';
-      params.color = urlParams.get('color') || '';
-      params.speed = parseFloat(urlParams.get('speed') || '0');
-      params.referrer = urlParams.get('ref') || '';
-      
-      // Additional parameters
-      params.avatarUrl = urlParams.get('avatar_url') || '';
-      params.team = urlParams.get('team') || '';
-      
-      return params;
-    }
-    
-    // Initialize portal parameters on page load
-    window.addEventListener('load', function() {
-      window.portalParams = getUrlParams();
-      console.log('Portal parameters:', window.portalParams);
-      
-      // Add a message if coming from a portal
-      if (window.portalParams.fromPortal) {
-        const portalMessage = document.createElement('div');
-        portalMessage.style.position = 'absolute';
-        portalMessage.style.top = '10px';
-        portalMessage.style.left = '10px';
-        portalMessage.style.color = 'white';
-        portalMessage.style.zIndex = '1000';
-        portalMessage.style.fontFamily = 'Arial, sans-serif';
-        portalMessage.style.fontSize = '16px';
-        portalMessage.style.background = 'rgba(0,0,0,0.5)';
-        portalMessage.style.padding = '5px 10px';
-        portalMessage.style.borderRadius = '5px';
-        portalMessage.style.transition = 'opacity 2s';
-        portalMessage.innerHTML = `Welcome, ${window.portalParams.username || 'Space Traveler'}! Return portal activated.`;
-        
-        document.body.appendChild(portalMessage);
-        
-        // Fade out after 5 seconds
-        setTimeout(() => {
-          portalMessage.style.opacity = '0';
-          setTimeout(() => {
-            document.body.removeChild(portalMessage);
-          }, 2000);
-        }, 5000);
-      }
-    });
-    
-    // Function to enter a portal
-    window.enterPortal = function(playerName, playerColor, playerSpeed) {
-      // Build portal URL
-      const portalUrl = new URL('http://portal.pieter.com');
-      
-      // Add parameters
-      portalUrl.searchParams.append('username', playerName || 'SpaceDefender');
-      portalUrl.searchParams.append('color', playerColor || 'blue');
-      portalUrl.searchParams.append('speed', playerSpeed || '5');
-      portalUrl.searchParams.append('ref', window.location.href);
-      
-      // Redirect to portal
-      console.log('Entering portal to:', portalUrl.toString());
-      window.location.href = portalUrl.toString();
-    };
-  </script>
-  
-  <!-- Load sketch.js after everything else -->
-  <script src="sketch.js"></script>
-  
-  <!-- Competition entrant link -->
-  <a target="_blank" href="https://jam.pieter.com" style="font-family: 'system-ui', sans-serif; position: fixed; bottom: -1px; right: -1px; padding: 7px; font-size: 14px; font-weight: bold; background: #fff; color: #000; text-decoration: none; z-index: 10; border-top-left-radius: 12px; z-index: 10000; border: 1px solid #fff;">🕹️ Vibe Jam 2025</a>
+<canvas id="c" aria-label="Game view"></canvas>
+<p id="boot">Starting engines…</p>
+
+<div id="hud" hidden>
+  <div class="tl"><b id="score">0</b><span id="multi"></span><i id="chain"></i></div>
+  <div class="tr"><span id="wave"></span><button id="pauseBtn" aria-label="Pause">II</button></div>
+  <div id="bossbar" hidden><span id="bossname"></span><div><i id="bosshp"></i></div></div>
+  <div class="bl"><div id="hull" aria-label="Hull"></div><div id="bombs" aria-label="Nova bombs"></div><div id="timers"></div></div>
+  <div class="bc"><span>Earth</span><div><i id="earth"></i></div><b id="earthn">100</b></div>
+  <div class="br" id="ocwrap"><span id="oclabel">Overclock</span><div><i id="oc"></i></div></div>
+  <button id="tNova" class="touch">Nova</button><button id="tOC" class="touch">Slow</button>
+  <p id="say" aria-live="polite"></p><p id="hint"></p>
+</div>
+<div id="banner"><b></b><span></span></div>
+<div id="warn" hidden><i>Warning</i><b></b><span></span></div>
+<div id="pops"></div>
+
+<section id="title" class="screen">
+  <h1>AI Space<br>Defender</h1>
+  <p class="lead">Twenty waves stand between the Overmind and Earth. It studies how you fly, then builds the next wave to beat you.</p>
+  <nav><button id="play" class="go">Launch</button><button data-open="board">Leaderboard</button><button data-open="help">How to fly</button><button data-open="settings">Settings</button></nav>
+  <p class="foot"><span id="best"></span><a id="vibe" href="http://portal.pieter.com" target="_blank" rel="noopener">Vibeverse portal</a><a id="back" hidden>Return portal</a></p>
+</section>
+
+<section id="draft" class="screen" hidden>
+  <div id="read"><p></p><p></p></div>
+  <h2>Choose your answer</h2>
+  <div id="cards"></div>
+</section>
+
+<section id="pause" class="screen" hidden><h2>Paused</h2><nav><button id="resume" class="go">Resume</button><button data-open="help">How to fly</button><button data-open="settings">Settings</button><button id="quit">Abandon run</button></nav></section>
+
+<section id="over" class="screen" hidden>
+  <h2 id="why"></h2>
+  <div id="final"></div>
+  <dl id="stats"></dl>
+  <form id="submit"><label for="callsign">Callsign</label><input id="callsign" maxlength="12" autocomplete="off" spellcheck="false" placeholder="2 to 12 letters or numbers"><button id="send">Post score</button></form>
+  <p id="sent" role="status"></p>
+  <nav><button id="again" class="go">Fly again</button><button id="endless" class="go" hidden>Continue endless</button><button data-open="board">Leaderboard</button><a id="share" class="btn" target="_blank" rel="noopener">Share on X</a><button id="home">Title</button></nav>
+</section>
+
+<section id="board" class="screen panel" hidden><h2>Leaderboard</h2><p id="lbnote"></p><ol id="lb"></ol><nav><button data-close>Back</button></nav></section>
+<section id="help" class="screen panel" hidden><h2>How to fly</h2>
+  <dl class="keys">
+    <dt>Move</dt><dd>Arrow keys, WASD, mouse, or drag with a finger</dd>
+    <dt>Fire</dt><dd>Hold Space or the mouse button. Automatic on touch</dd>
+    <dt>Overclock</dt><dd>Shift, E or right-click. Slows everything except you</dd>
+    <dt>Nova bomb</dt><dd>X or B. Clears the field</dd>
+    <dt>Pause, mute</dt><dd>P or Esc, M</dd>
+  </dl>
+  <p>Fly close to enemy shots without touching them to charge Overclock. Only the bright dot at the centre of your ship can be hit.</p>
+  <p>Enemies that get past you strike Earth. The run ends if your hull or Earth reaches zero.</p>
+  <nav><button data-close>Back</button></nav></section>
+<section id="settings" class="screen panel" hidden><h2>Settings</h2>
+  <label for="sMusic">Music</label><input id="sMusic" type="range" min="0" max="1" step=".05">
+  <label for="sSfx">Effects</label><input id="sSfx" type="range" min="0" max="1" step=".05">
+  <label for="sShake">Screen shake</label><input id="sShake" type="range" min="0" max="1" step=".1">
+  <label for="sFlash">Flashes</label><input id="sFlash" type="range" min="0" max="1" step=".1">
+  <label for="sAuto">Fire automatically</label><input id="sAuto" type="checkbox">
+  <nav><button data-close>Back</button></nav></section>
+
+<script src="js/vendor/three-0.160.0.min.js"></script>
+<script src="js/render.js"></script>
+<script src="js/models.js"></script>
+<script src="js/audio.js"></script>
+<script src="js/leaderboard.js"></script>
+<script src="js/game.js"></script>
+<script src="js/ui.js"></script>
 </body>
 </html>
