@@ -20,13 +20,18 @@ const R = (() => {
   const FSV = `varying vec2 vUv;void main(){vUv=uv;gl_Position=vec4(position.xy,0.,1.);}`;
 
   // Each sector has its own light: a, b, c colour the nebula; rim and air colour ships and atmosphere.
+  // feat is the landmark in the sky: 1 moon, 2 ringed giant, 3 sun, 4 black hole, 5 machine world, 6 aurora.
   const SECTORS = [
-    { name: 'Low Earth Orbit', a: [.010, .035, .060], b: [.05, .30, .38], c: [1.0, .42, .20], air: [.25, .62, 1.0], sun: [1.0, .80, .60], hole: 0 },
-    { name: 'Aurora Belt',     a: [.020, .015, .070], b: [.06, .48, .32], c: [.55, .30, .95], air: [.25, 1.0, .68], sun: [.75, .90, 1.0], hole: 0 },
-    { name: 'Solar Storm',     a: [.070, .012, .010], b: [.62, .13, .04], c: [1.0, .68, .22], air: [1.0, .50, .24], sun: [1.0, .60, .30], hole: 0 },
-    { name: 'Event Horizon',   a: [.012, .010, .030], b: [.16, .12, .42], c: [.95, .82, 1.0], air: [.68, .60, 1.0], sun: [1.0, .92, .85], hole: 1 },
+    { a: [.010, .035, .060], b: [.05, .30, .38], c: [1.0, .42, .20], air: [.25, .62, 1.0], sun: [1.0, .80, .60], feat: 0 },
+    { a: [.022, .022, .030], b: [.17, .16, .19], c: [.95, .62, .36], air: [.55, .68, .90], sun: [1.0, .90, .76], feat: 1 },
+    { a: [.014, .012, .060], b: [.05, .36, .30], c: [.55, .30, .95], air: [.25, 1.0, .68], sun: [.75, .90, 1.0], feat: 6 },
+    { a: [.008, .035, .070], b: [.06, .22, .38], c: [.50, .62, .75], air: [.45, .88, 1.0], sun: [.88, .95, 1.0], feat: 2 },
+    { a: [.070, .012, .010], b: [.52, .11, .04], c: [1.0, .68, .22], air: [1.0, .50, .24], sun: [1.0, .60, .30], feat: 3 },
+    { a: [.030, .024, .010], b: [.26, .20, .06], c: [1.0, .55, .14], air: [1.0, .74, .30], sun: [1.0, .80, .48], feat: 0 },
+    { a: [.012, .010, .030], b: [.16, .12, .42], c: [.95, .82, 1.0], air: [.68, .60, 1.0], sun: [1.0, .92, .85], feat: 4 },
+    { a: [.040, .004, .012], b: [.36, .03, .08], c: [1.0, .24, .16], air: [1.0, .26, .24], sun: [1.0, .62, .55], feat: 5 },
   ];
-  let secA = 0, secB = 0, secMix = 1;
+  let secA = 0, secB = 0, secMix = 1, mixRate = .45;
   const skies = [];
   const pal = { air: new THREE.Color(), sun: new THREE.Color(), hole: 0 };
 
@@ -60,14 +65,29 @@ const R = (() => {
 
   function initSky() {
     mats.sky = sm({ depthTest: true, uniforms: { amb: { value: 1 }, A: { value: null }, B: { value: null }, k: { value: 1 }, ipv: { value: new THREE.Matrix4() }, cam: { value: new THREE.Vector3() },
-      t: { value: 0 }, hole: { value: 0 }, vibe: { value: 0 } },
+      t: { value: 0 }, hole: { value: 0 }, feat: { value: 0 }, fk: { value: 0 }, vibe: { value: 0 } },
       vertexShader: `varying vec2 v;void main(){v=position.xy;gl_Position=vec4(position.xy,.99999,1.);}`,
-      fragmentShader: NOISE + EQUI + `varying vec2 v;uniform sampler2D A,B;uniform float k,t,hole,vibe,amb;uniform mat4 ipv;uniform vec3 cam;
+      fragmentShader: NOISE + EQUI + `varying vec2 v;uniform sampler2D A,B;uniform float k,t,hole,vibe,amb,feat,fk;uniform mat4 ipv;uniform vec3 cam;
       vec3 sky(vec3 d){vec2 u=d2uv(d);vec3 x=mix(texture2D(A,u).rgb,texture2D(B,u).rgb,k);return x*x*amb;}
+      vec3 world(vec3 d,vec3 col){ // landmarks are drawn analytically around a fixed direction in the sky
+        int F=int(feat+.5);vec3 c=F==1?vec3(-.30,.44,-1.):F==2?vec3(.31,.42,-1.):F==3?vec3(-.36,.66,-1.):vec3(0.,.44,-1.);
+        float R=(F==1?.185:F==2?.125:F==3?.25:.21)*(.6+.4*fk);vec3 z=normalize(c),e1=normalize(cross(z,vec3(0.,1.,0.))),e2=cross(e1,z);float f=dot(d,z);if(f<.2)return col;
+        vec2 q=vec2(dot(d,e1),dot(d,e2))/f/R;float r=length(q);vec3 n=vec3(q,sqrt(max(0.,1.-r*r)));float in1=smoothstep(1.,.985,r)*fk;vec3 L=normalize(vec3(.75,.35,.45));float l=max(dot(n,L),0.);vec3 s=vec3(0.);
+        if(F==1){float h=fbm(n*3.1+4.,6),cr=0.;for(int i=0;i<3;i++){vec3 g=n*(3.+3.5*float(i))+7.;vec3 id=floor(g);vec3 o=fract(g)-.5;float cd=length(o)/(.22+.2*h31(id));cr+=(smoothstep(1.,.75,cd)*-.35+exp(-pow((cd-1.)*7.,2.))*.5)*step(.45,h31(id+2.));}
+          s=vec3(.62,.60,.58)*(.35+h*.9+cr*.45)*(l*1.15+.03);}
+        if(F==2){float b=fbm(vec3(q.x*.7,q.y*9.+fbm(vec3(q*2.,3.),3)*1.6,2.),5);s=mix(vec3(.20,.42,.62),vec3(.88,.84,.72),b)*(l*1.2+.04);
+          vec2 p=mat2(.94,.34,-.34,.94)*q;float er=length(vec2(p.x,p.y*3.7));float bd=smoothstep(1.32,1.38,er)*smoothstep(2.35,2.28,er)*(.35+.9*vn(vec3(er*23.,1.,1.)))*(1.-.85*smoothstep(.02,.0,abs(er-1.92)));float vis=max(step(p.y,0.),smoothstep(.99,1.01,r));
+          col=mix(col,s,in1);return mix(col,vec3(.78,.86,.92)*(.55+.45*smoothstep(-2.,2.,p.x)),clamp(bd*vis,0.,1.)*.85*fk);}
+        if(F==3){float g=fbm(n*5.+vec3(0.,0.,t*.08),5),g2=fbm(n*11.-vec3(t*.12,0.,0.),4);s=mix(vec3(.55,.09,.01),vec3(1.0,.42,.09),smoothstep(.35,.75,g*.6+g2*.4))*(.30+.6*n.z);
+          float an=atan(q.y,q.x);float ray=fbm(vec3(cos(an)*3.,sin(an)*3.,r*1.3-t*.10),5);col+=fk*vec3(.62,.17,.04)*(exp(-(r-1.)*3.2)*step(1.,r)*(.35+ray*.9));}
+        if(F==5){float p=fbm(n*4.,5);vec3 g=n*7.;float ln=pow(1.-abs(2.*vn(g+p*2.)-1.),18.)+pow(1.-abs(2.*vn(g*2.3+9.)-1.),22.)*.7;float pulse=.6+.4*sin(t*1.3+p*18.);
+          s=vec3(.05,.035,.045)*(l+.25)+ln*pulse*vec3(.85,.10,.05)+pow(1.-n.z,3.)*vec3(.7,.07,.05);col+=fk*vec3(.8,.07,.04)*exp(-(r-1.)*5.)*step(1.,r)*.5;}
+        if(F==6){float x=q.x*1.3,y=q.y;for(int i=0;i<3;i++){float o=float(i);float ln=y+.9-o*.55+(fbm(vec3(x*.9+o*4.,t*.05,o),4)-.5)*2.2;float c2=smoothstep(0.,.05,ln)*exp(-ln*1.5);float st=.45+.75*vn(vec3(x*13.+ln*.6,t*.55,o));col+=fk*c2*st*mix(vec3(.05,.75,.42),vec3(.42,.16,.80),smoothstep(0.,1.6,ln))*.22;}return col;}
+        return mix(col,s,in1);}
       void main(){vec4 w=ipv*vec4(v,1.,1.);vec3 d=normalize(w.xyz/w.w-cam);vec3 col;
         if(hole>.01){ // gravitational lens: bend the lookup direction, then add a tilted accretion disc
-          vec3 hd=normalize(vec3(.17,.25,-1.));vec3 e1=normalize(cross(hd,vec3(.25,1.,0.))),e2=cross(e1,hd);
-          vec2 q=vec2(dot(d,e1),dot(d,e2))/max(dot(d,hd),.05);float r=length(q),rs=.052*hole;
+          vec3 hd=normalize(vec3(-.40,.50,-1.));vec3 e1=normalize(cross(hd,vec3(.25,1.,0.))),e2=cross(e1,hd);
+          vec2 q=vec2(dot(d,e1),dot(d,e2))/max(dot(d,hd),.05);float r=length(q),rs=.030*hole;
           float bend=rs*rs*1.7/max(r*r,1e-4);vec3 dd=normalize(d-(e1*q.x+e2*q.y)*min(bend,3.));
           col=sky(dd)*smoothstep(rs*.96,rs*1.18,r);
           vec2 e=vec2(q.x,q.y*4.6);float er=length(e),an=atan(e.y,e.x);
@@ -76,7 +96,7 @@ const R = (() => {
           float vis=max(front,smoothstep(rs,rs*1.1,r));
           col+=disc*vis*sw*sw*(1.+.8*q.x/max(er,.01))*vec3(3.4,1.8,.9);
           float ha=abs(r-rs*1.22)/rs;col+=exp(-ha*ha*46.)*vec3(1.3,.9,.65)*(.7+.6*fbm(vec3(q/rs*2.,t*.3),3));
-        } else col=sky(d);
+        } else{col=sky(d);if(feat>.5&&fk>.01)col=world(d,col/amb)*mix(amb,1.,.35);}
         if(vibe>.01){float g=dot(col,vec3(.4));vec3 rb=.5+.5*cos(6.283*(d.x*.6+d.y*.5+t*.16)+vec3(0.,2.1,4.2));col=mix(col,(g+.035)*rb*2.1,vibe*.85);}
         gl_FragColor=vec4(col,1.);}` });
     const m = new THREE.Mesh(quad.geometry, mats.sky); m.frustumCulled = false; m.renderOrder = -10; scene.add(m);
@@ -177,7 +197,7 @@ const R = (() => {
   }
 
   /* ---- sprites: bullets, beams, rings, glows, pickups ---- */
-  const KIND = { glow: 0, orb: 1, bolt: 2, ring: 3, beam: 4, hex: 5, flame: 6, shard: 7, tele: 8, lock: 9, icon: 10 };
+  const KIND = { glow: 0, orb: 1, bolt: 2, ring: 3, beam: 4, hex: 5, flame: 6, shard: 7, tele: 8, lock: 9, icon: 10, hole: 11 };
   let sp, spN = 0;
   function initSprites(iconCanvas) {
     const g = new THREE.InstancedBufferGeometry();
@@ -205,6 +225,7 @@ const R = (() => {
         else if(K==7){float d=abs(q.x)*1.5+abs(q.y);o=c.rgb*(smoothstep(1.,.6,d)*1.4+pow(max(0.,1.-r),2.)*.4)+vec3(1.)*smoothstep(.4,.2,d);}
         else if(K==8){float x=abs(q.x);o=c.rgb*(smoothstep(1.,.0,x)*.35+smoothstep(.22,.0,x))*(.55+.45*step(.5,fract(q.y*sz.y*.4-t*4.)));}
         else if(K==9){vec2 p=abs(q);float m=max(p.x,p.y);o=c.rgb*smoothstep(.80,.86,m)*step(m,.98)*step(.55,min(p.x,p.y));}
+        else if(K==11){float sw=vn(vec3(atan(q.y,q.x)*2.+t*3.+r*9.,r*7.,t));a=smoothstep(.44,.40,r);o=c.rgb*(exp(-pow((r-.47)*17.,2.))*2.6+max(0.,1.-r)*sw*step(.44,r)*1.1)*(1.-a);}
         else{float d=hexd(q);float g=texture2D(icons,vec2((clamp(q.x*.72,-.5,.5)+.5+u)/8.,clamp(q.y*.72+.5,0.,1.))).r;
           a=smoothstep(.88,.84,d)*.86;o=c.rgb*(smoothstep(.70,.80,d)*smoothstep(.90,.84,d)*2.2+.16*a+pow(max(0.,1.-r),1.5)*.3)+vec3(1.7)*g*step(d,.8);}
         gl_FragColor=vec4(o*c.a,a*c.a);}` });
@@ -299,7 +320,7 @@ const R = (() => {
     resize(); setSector(0, true); addEventListener('resize', resize);
   }
 
-  function setSector(i, now) { i %= SECTORS.length; if (i === secB && !now) return; secA = now ? i : secB; secB = i; secMix = now ? 1 : 0; bakeSky(secA); bakeSky(secB); }
+  function setSector(i, now) { i %= SECTORS.length; if (i === secB && !now) return; secA = now ? i : secB; secB = i; secMix = now ? 1 : 0; bakeSky(secA); bakeSky(secB); skies.forEach((t, k) => { if (t && k !== secA && k !== secB) { t.dispose(); skies[k] = null; } }); }
   const _v = new THREE.Vector3();
   function shock(x, y, power = 1, speed = 40) { waves.push({ x, y, r: 0, p: power, v: speed, life: 0, max: .55 + power * .28 }); if (waves.length > MAX_WAVES) waves.shift(); }
   function burnEarth(x, big) { const n = new THREE.Vector3(x * 1.05, 0, 0); // nearest point on the visible limb
@@ -309,7 +330,7 @@ const R = (() => {
   let off = 0;
   function begin(gameDt) {
     time += gameDt; off += gameDt * env.speed * (1 + env.warp * 26);
-    if (secMix < 1) secMix = Math.min(1, secMix + gameDt * .45);
+    if (secMix < 1) secMix = Math.min(1, secMix + gameDt * mixRate);
     spN = 0; for (const k in models) models[k].n = 0;
     for (let i = waves.length; i--;) { const w = waves[i]; w.life += gameDt; w.r += w.v * gameDt; if (w.life > w.max) waves.splice(i, 1); }
     for (const f of fires) f.q = Math.max(.32, f.q - gameDt * .5);
@@ -319,7 +340,7 @@ const R = (() => {
     pal.air.setRGB(L(a.air[0], b.air[0]), L(a.air[1], b.air[1]), L(a.air[2], b.air[2])); pal.sun.setRGB(L(a.sun[0], b.sun[0]), L(a.sun[1], b.sun[1]), L(a.sun[2], b.sun[2]));
     camera.updateMatrixWorld(); const cam = camera.position;
     let u = mats.sky.uniforms; u.A.value = skies[secA].texture; u.B.value = skies[secB].texture; u.k.value = secMix; u.cam.value.copy(cam); u.t.value = realTime;
-    u.ipv.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse); u.hole.value = L(a.hole, b.hole); u.vibe.value = env.vibe; u.amb.value = env.amb;
+    u.ipv.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse); const ft = secMix < .5 ? a.feat : b.feat, fk = secA === secB ? 1 : Math.abs(secMix * 2 - 1); u.hole.value = ft === 4 ? fk : 0; u.feat.value = ft === 4 ? 0 : ft; u.fk.value = fk; u.vibe.value = env.vibe; u.amb.value = env.amb;
     u = mats.earth.uniforms; u.t.value = time; u.cam.value.copy(cam); u.hurt.value = env.hurt; u.vibe.value = env.vibe;
     for (let i = 0; i < MAX_FIRES; i++) { const f = fires[i]; if (f) u.fires.value[i].set(f.n.x, f.n.y, f.n.z, f.q * f.big); else u.fires.value[i].w = 0; }
     u = mats.stars.uniforms; u.off.value = off; u.warp.value = env.warp;
@@ -345,6 +366,6 @@ const R = (() => {
   function toScreen(x, y, z = 0) { _v.set(x, y, z).project(camera); return [(_v.x * .5 + .5) * W, (.5 - _v.y * .5) * H]; }
   function toWorld(px, py) { _v.set(px / W * 2 - 1, 1 - py / H * 2, .5).unproject(camera).sub(camera.position); const t = -camera.position.z / _v.z; return [camera.position.x + _v.x * t, camera.position.y + _v.y * t]; }
 
-  return { init, begin, render, model, sprite, line, particle, shock, burnEarth, clearFires: () => fires.length = 0, setSector, toScreen, toWorld, env, SECTORS, resize,
+  return { init, begin, render, model, sprite, line, particle, shock, burnEarth, set mixRate(v) { mixRate = v; }, clearFires: () => fires.length = 0, setSector, toScreen, toWorld, env, SECTORS, resize,
     get camera() { return camera; }, get now() { return time; }, get scale() { return scale; }, set scale(s) { scale = s; resize(); } };
 })();
