@@ -33,7 +33,7 @@
 <section id="title" class="screen">
   <h1>AI Space<br>Defender</h1>
   <p class="lead">Eight levels stand between you and the Overmind. It studies how you fly, then builds the next wave to beat you.</p>
-  <nav><button id="play" class="go">Launch</button><button data-open="board">Leaderboard</button><button data-open="help">How to fly</button><button data-open="settings">Settings</button></nav>
+  <nav><button id="play" class="go">Launch</button><button data-open="board">Best scores</button><button data-open="help">How to fly</button><button data-open="settings">Settings</button></nav>
   <p class="foot"><span id="best"></span><a id="vibe" href="http://portal.pieter.com" target="_blank" rel="noopener">Vibeverse portal</a><a id="back" hidden>Return portal</a></p>
 </section>
 
@@ -56,12 +56,12 @@
   <h2 id="why"></h2>
   <div id="final"></div>
   <dl id="stats"></dl>
-  <form id="submit"><label for="callsign">Callsign</label><input id="callsign" maxlength="12" autocomplete="off" spellcheck="false" placeholder="2 to 12 letters or numbers"><button id="send">Post score</button></form>
+  <form id="submit"><label for="callsign">Callsign</label><input id="callsign" maxlength="12" autocomplete="off" spellcheck="false" placeholder="2 to 12 letters or numbers"><button id="send">Save score</button></form>
   <p id="sent" role="status"></p>
-  <nav><button id="again" class="go">Fly again</button><button id="endless" class="go" hidden>Continue endless</button><button data-map>Level map</button><button data-open="board">Leaderboard</button><a id="share" class="btn" target="_blank" rel="noopener">Share on X</a><button id="home">Title</button></nav>
+  <nav><button id="again" class="go">Fly again</button><button id="endless" class="go" hidden>Continue endless</button><button data-map>Level map</button><button data-open="board">Best scores</button><a id="share" class="btn" target="_blank" rel="noopener">Share on X</a><button id="home">Title</button></nav>
 </section>
 
-<section id="board" class="screen panel" hidden><h2>Leaderboard</h2><p id="lbnote"></p><ol id="lb"></ol><nav><button data-close>Back</button></nav></section>
+<section id="board" class="screen panel" hidden><h2>Best scores</h2><p>Saved on this device.</p><p id="lbnote"></p><ol id="lb"></ol><nav><button data-close>Back</button></nav></section>
 <section id="help" class="screen panel" hidden><h2>How to fly</h2>
   <dl class="keys">
     <dt>Move</dt><dd>Arrow keys, WASD, mouse, or drag with a finger</dd>
