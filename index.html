@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
 <title>AI Space Defender</title>
-<meta name="claude:search" content="AI Space Defender is a 3D arcade space shooter, a shoot 'em up or bullet hell in the browser. You defend a burning night-side Earth across 20 waves and 4 bosses against an AI that studies how you play and adapts between waves. Graze bullets to slow time, draft upgrades, and chase a high score. Dark cinematic space look with glowing coral enemies.">
+<meta name="claude:search" content="AI Space Defender is a 3D arcade space shooter, a shoot 'em up or bullet hell in the browser. You defend a burning night-side Earth across eight levels, each with its own hazard and boss, against an AI that studies how you play and adapts between waves. Graze bullets to slow time, draft upgrades, and chase a high score. Dark cinematic space look with glowing coral enemies.">
 <meta name="description" content="A 3D arcade shooter against an AI that learns how you play.">
 <meta name="theme-color" content="#050a10">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -25,16 +25,24 @@
   <button id="tNova" class="touch">Nova</button><button id="tOC" class="touch">Slow</button>
   <p id="say" aria-live="polite"></p><p id="hint"></p>
 </div>
+<div id="card"><i></i><b></b><span></span></div>
 <div id="banner"><b></b><span></span></div>
 <div id="warn" hidden><i>Warning</i><b></b><span></span></div>
 <div id="pops"></div>
 
 <section id="title" class="screen">
   <h1>AI Space<br>Defender</h1>
-  <p class="lead">Twenty waves stand between the Overmind and Earth. It studies how you fly, then builds the next wave to beat you.</p>
+  <p class="lead">Eight levels stand between you and the Overmind. It studies how you fly, then builds the next wave to beat you.</p>
   <nav><button id="play" class="go">Launch</button><button data-open="board">Leaderboard</button><button data-open="help">How to fly</button><button data-open="settings">Settings</button></nav>
   <p class="foot"><span id="best"></span><a id="vibe" href="http://portal.pieter.com" target="_blank" rel="noopener">Vibeverse portal</a><a id="back" hidden>Return portal</a></p>
 </section>
+
+<section id="map" class="screen" hidden>
+  <div id="minfo"><h2 id="mname"></h2><p id="mhint"></p><p class="mrow"><span id="mboss"></span><span id="mbest"></span></p><nav><button id="mapgo" class="go">Launch</button><button id="mapback">Back</button></nav></div>
+  <div id="nodes" role="group" aria-label="Levels"></div>
+</section>
+
+<section id="leveldone" class="screen" hidden><h2 id="ldname"></h2><p id="ldpts"></p><ul id="ldstars"></ul><nav><button id="next" class="go"></button></nav></section>
 
 <section id="draft" class="screen" hidden>
   <div id="read"><p></p><p></p></div>
@@ -42,7 +50,7 @@
   <div id="cards"></div>
 </section>
 
-<section id="pause" class="screen" hidden><h2>Paused</h2><nav><button id="resume" class="go">Resume</button><button data-open="help">How to fly</button><button data-open="settings">Settings</button><button id="quit">Abandon run</button></nav></section>
+<section id="pause" class="screen" hidden><h2>Paused</h2><nav><button id="resume" class="go">Resume</button><button data-open="help">How to fly</button><button data-open="settings">Settings</button><button data-map>Level map</button><button id="quit">Abandon run</button></nav></section>
 
 <section id="over" class="screen" hidden>
   <h2 id="why"></h2>
@@ -50,7 +58,7 @@
   <dl id="stats"></dl>
   <form id="submit"><label for="callsign">Callsign</label><input id="callsign" maxlength="12" autocomplete="off" spellcheck="false" placeholder="2 to 12 letters or numbers"><button id="send">Post score</button></form>
   <p id="sent" role="status"></p>
-  <nav><button id="again" class="go">Fly again</button><button id="endless" class="go" hidden>Continue endless</button><button data-open="board">Leaderboard</button><a id="share" class="btn" target="_blank" rel="noopener">Share on X</a><button id="home">Title</button></nav>
+  <nav><button id="again" class="go">Fly again</button><button id="endless" class="go" hidden>Continue endless</button><button data-map>Level map</button><button data-open="board">Leaderboard</button><a id="share" class="btn" target="_blank" rel="noopener">Share on X</a><button id="home">Title</button></nav>
 </section>
 
 <section id="board" class="screen panel" hidden><h2>Leaderboard</h2><p id="lbnote"></p><ol id="lb"></ol><nav><button data-close>Back</button></nav></section>
@@ -64,6 +72,7 @@
   </dl>
   <p>Fly close to enemy shots without touching them to charge Overclock. Only the bright dot at the centre of your ship can be hit.</p>
   <p>Enemies that get past you strike Earth. The run ends if your hull or Earth reaches zero.</p>
+  <p>Every level has three stars. Your upgrades are saved at the start of each level, so you can retry from there. Retrying starts your score again from zero.</p>
   <nav><button data-close>Back</button></nav></section>
 <section id="settings" class="screen panel" hidden><h2>Settings</h2>
   <label for="sMusic">Music</label><input id="sMusic" type="range" min="0" max="1" step=".05">
@@ -79,6 +88,7 @@
 <script src="js/audio.js"></script>
 <script src="js/leaderboard.js"></script>
 <script src="js/game.js"></script>
+<script src="js/levels.js"></script>
 <script src="js/ui.js"></script>
 </body>
 </html>

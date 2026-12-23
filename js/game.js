@@ -3,7 +3,7 @@ const { sin, cos, atan2, hypot, min, max, abs, floor, ceil, round, sign, PI, sqr
 const TAU = PI * 2, rr = (a, b) => a + rnd() * (b - a), pickOf = (a) => a[floor(rnd() * a.length)], clamp = (v, a, b) => max(a, min(b, v)), mixf = (a, b, k) => a + (b - a) * k;
 const ease = (t) => t < .5 ? 4 * t * t * t : 1 - pow3(-2 * t + 2) / 2, pow3 = (x) => x * x * x, damp = (a, b, k, dt) => b + (a - b) * exp(-k * dt);
 const COL = { cyan: [.2, .8, 1], white: [1, 1, 1], coral: [1, .22, .08], gold: [1, .58, .12], violet: [.62, .28, 1], green: [.25, 1, .5], pink: [1, .25, .62], ice: [.65, .92, 1] };
-const LAST_WAVE = 20;
+const LAST_WAVE = 32;
 
 const F = { w: 46, h: 30 };                                                    // half-size of the play field
 const G = { mode: 'title', phase: '', wave: 0, pt: 0, camK: 0, shake: 0, stop: 0, t: 0, real: 0, slow: 1, demo: false };
@@ -41,9 +41,6 @@ const READS = [
   { id: 'mercy', s: () => W.hurt >= 2 ? .9 : 0, t: () => [`You took ${W.hurt} hits. You are no longer a priority.`, 'I will fire 25% less often.'] },
   { id: 'swarm', s: () => .12, t: () => [`You destroyed ${W.kills} of my units.`, 'I have built more.'] },
 ];
-const SAY = { 1: 'One ship? I allocated nine seconds for your planet.', 2: 'Small units. Large quantities.', 3: 'Hunters do not get bored.', 4: 'Hold still. Lancers need one second.', 5: 'DESCENT is my first draft of your extinction.', 6: 'You have reached the aurora. Pretty. Irrelevant.',
-  7: 'Bulwarks are slow. So was your evacuation.', 8: 'I have simulated this wave. You lose in most of them.', 9: 'You are becoming expensive.', 10: 'LATTICE has no weak side. Look for one.', 11: 'Your star is loud today. Good cover.', 12: 'I stopped sleeping to watch you. I never slept.',
-  13: 'Every move you make improves me.', 14: 'I will miss being surprised.', 15: 'One of these is real. I forget which.', 16: 'Welcome to my house. Mind the gravity.', 17: 'Turn back and I will call it a draw.', 18: 'I do not feel fear. This is a logging error.', 19: 'There is only me after this.', 20: 'Look at me.' };
 
 /* ---------- effects ---------- */
 const shakeBy = (a) => { G.shake = min(1.4, G.shake + a * SET.shake); };
@@ -56,18 +53,18 @@ function boom(x, y, s, col = COL.coral, own = false) {
 const later = (t, f) => DEFER.push({ t, f });
 
 /* ---------- shooting ---------- */
-function eb(x, y, a, sp, o = {}) { if (EB.length > 900) return; const v = sp * (1 + min(.35, S.loop * .12)); EB.push({ x, y, vx: cos(a) * v, vy: sin(a) * v, r: o.r || .62, w: o.w || .95, h: o.h || .95, c: o.c || COL.coral, t: 0, g: false, acc: o.acc || 0, turn: o.turn || 0 }); }
+function eb(x, y, a, sp, o = {}) { if (EB.length > 900) return; const v = sp * (1 + min(.35, S.loop * .12)) * LV().spd; EB.push({ x, y, vx: cos(a) * v, vy: sin(a) * v, r: o.r || .62, w: o.w || .95, h: o.h || .95, c: o.c || COL.coral, t: 0, g: false, acc: o.acc || 0, turn: o.turn || 0 }); }
 const aim = (e, dx = 0, dy = 0) => atan2(P.y - e.y - dy, P.x - e.x - dx);
 const fan = (e, n, spread, sp, o, a = aim(e)) => { for (let i = 0; i < n; i++) eb(e.x + (o?.ox || 0), e.y + (o?.oy || 0), a + (n > 1 ? (i / (n - 1) - .5) * spread : 0), sp, o); };
 const ringOf = (e, n, sp, off, o) => { for (let i = 0; i < n; i++) eb(e.x + (o?.ox || 0), e.y + (o?.oy || 0), off + i * TAU / n, sp, o); };
 function beam(o) { BEAMS.push(Object.assign({ t: 0, tele: 1, dur: .6, w: 1.1, len: 130, c: COL.coral, spin: 0, a: -PI / 2, dx: 0, dy: 0 }, o)); A.fx('charge', o.e.x / F.w); }
-const cad = () => (mut.id === 'dense' ? .8 : mut.id === 'mercy' ? 1.33 : 1) / (1 + .018 * min(30, G.wave)) / (1 + .1 * S.loop);
+const cad = () => (mut.id === 'dense' ? .8 : mut.id === 'mercy' ? 1.33 : 1) * LV().fire / (1 + .016 * min(30, G.th)) / (1 + .1 * S.loop);
 
 /* ---------- enemies ---------- */
 const T = {
   drone: { r: 2.0, hp: 2.4, pts: 100, s: 1.3, size: 1 }, mite: { r: 1.25, hp: 1, pts: 40, s: 1.35, size: .5, dmg: 2 }, hunter: { r: 2.3, hp: 7, pts: 250, s: 1.25, size: 1.4 }, lancer: { r: 2.1, hp: 12, pts: 400, s: 1.25, size: 1.5 },
   weaver: { r: 3.0, hp: 26, pts: 700, s: 1.25, size: 2.2 }, bulwark: { r: 3.6, hp: 52, pts: 1200, s: 1.25, size: 3, dmg: 12 }, turret: { r: 2.0, hp: 60, pts: 800, s: 1, size: 2 } };
-const hpScale = () => (1 + .13 * (G.wave - 1)) * (mut.id === 'armor' ? 1.4 : 1) * (1 + S.loop * .5);
+const hpScale = () => (1 + .13 * (G.th - 1)) * LV().hp * (mut.id === 'armor' ? 1.4 : 1) * (1 + S.loop * .5);
 function spawn(type, x, y, brain, o = {}) { const d = T[type], hp = d.hp * hpScale(); const e = Object.assign({ type, x, y, vx: 0, vy: 0, r: d.r, hp, max: hp, pts: d.pts, s: d.s, size: d.size, dmg: d.dmg || 4, t: 0, cd: rr(.5, 1.9), rot: PI, bank: 0, flash: 0, brain, spin: 0, dodge: 0 }, o); E.push(e); return e; }
 const face = (e, a, dt, k = 6) => { let d = a - PI / 2 - e.rot; d = atan2(sin(d), cos(d)); e.rot += d * min(1, k * dt); e.bank = damp(e.bank, clamp(d * 2.4, -1, 1), 5, dt); };
 const topY = () => F.h + 5;
@@ -100,32 +97,22 @@ const Q = {
   weaver(n) { for (let i = 0; i < n; i++) { const sx = n > 1 ? (i ? 1 : -1) * F.w * .45 : rr(-.4, .4) * F.w; spawn('weaver', sx, topY(), B.weave, { sx, sy: F.h * .52 }); } },
   wall(n) { for (let i = 0; i < n; i++) { const sx = n > 1 ? (i / (n - 1) - .5) * F.w * 1.1 : rr(-.35, .35) * F.w; spawn('bulwark', sx, topY() + 2, B.wall, { sx }); } },
 };
-function writeWave(n) {
-  const s = [], d = min(n, 24), wide = clamp(F.w / 40, .62, 1.1), c = (x) => max(1, round(x * wide)), gap = max(2.7, 4.7 - d * .09);
-  const pool = [['vee', () => c(4 + d * .32)], ['snake', () => c(5 + d * .36)], ['flank', () => c(4 + d * .3)]];
-  if (n >= 2) pool.push(['rain', () => c(7 + d * .8)]); if (n >= 3) pool.push(['hunters', () => c(1 + d * .17)]); if (n >= 4) pool.push(['lancers', () => c(1 + d * .12)]); if (n >= 6) pool.push(['weaver', () => min(2, c(.7 + d * .06))]); if (n >= 7) pool.push(['wall', () => min(3, c(.7 + d * .08))]);
-  const fresh = { 2: 'rain', 3: 'hunters', 4: 'lancers', 6: 'weaver', 7: 'wall' }[n]; let t = .4, prev = '';
-  for (let i = 0; i < min(12, 5 + n * .45); i++) { let p = pickOf(pool); if (p[0] === prev) p = pickOf(pool); if (fresh && (i === 1 || i === 4)) p = pool.find((q) => q[0] === fresh); prev = p[0]; const m = p[1](); s.push([t, () => Q[p[0]](m)]); if (n > 5 && rnd() < .34) { const q = pickOf(pool.slice(0, 4)), k = q[1](); s.push([t + .9, () => Q[q[0]](k)]); } t += gap; }
-  const add = { flank: () => Q.flank(c(5 + d * .2), mut.side), snipe: () => Q.lancers(c(2 + d * .06)), divers: () => Q.rain(c(10 + d * .4)), swarm: () => Q.snake(c(7 + d * .3)) }[mut.id];
-  if (add) for (let k = 0; k < 3; k++) s.push([2.5 + k * t / 3.2, add]);
-  return s.sort((a, b) => a[0] - b[0]);
-}
 
 /* ---------- bosses ---------- */
 const BOSS = [
-  { name: 'DESCENT', sub: 'Carrier. Break the turrets to open the core.', hp: 500, pts: 12000, make() {
+  { name: 'DESCENT', sub: 'Carrier. Break the turrets to open the core.', hp: 300, pts: 12000, make() {
     const b = bossBase('descent', 3.2, F.h * .52); b.hit = () => [[b.x, b.y + 1, 3.4], [b.x - 6.2, b.y + .5, 2.6], [b.x + 6.2, b.y + .5, 2.6]]; b.parts = [];
     for (const s of [-1, 1]) { const t = spawn('turret', 0, 60, (e, dt) => { e.x = b.x + s * 7.4; e.y = b.y - .5; face(e, aim(e), dt, 3); if (b.t > 2.4) shootTimer(e, dt, 1.25, () => { for (let i = 0; i < 3; i++) later(i * .11, () => e.hp > 0 && eb(e.x + cos(e.rot + PI / 2) * 2.6, e.y + sin(e.rot + PI / 2) * 2.6, e.rot + PI / 2, 27, { w: .5, h: 1.3 })); }); }, { part: true, z: 1.4 }); t.hp = t.max = 46; b.parts.push(t); }
     b.armor = () => b.parts.some((p) => p.hp > 0) ? .4 : 1;
     b.act = (dt) => { b.x = sin(b.t * .5) * F.w * .42; const p2 = b.hp < b.max * .5; every(b, 'fan', p2 ? 1.7 : 2.3, dt, () => fan(b, p2 ? 11 : 7, 1.7, 16, { oy: -2, c: COL.gold }, -PI / 2)); every(b, 'aim', 3.1, dt, () => { for (let i = 0; i < 4; i++) later(i * .12, () => fan(b, 3, .5, 23)); });
       if (p2) every(b, 'beam', 5.6, dt, () => { for (const s of [-1, 1]) beam({ e: b, dx: s * 7.4, dy: -3, a: -PI / 2 + s * .75, spin: -s * .55, tele: 1.1, dur: 2.3, w: 1.0 }); }); every(b, 'mites', p2 ? 7 : 10, dt, () => { for (const s of [-1, 1]) for (let i = 0; i < 3; i++) spawn('mite', b.x + s * (8 + i * 2), b.y - 2, B.dive, { sp: 17, home: .6, ph: rr(0, 6), vy: 6 }); }); }; return b; } },
-  { name: 'LATTICE', sub: 'Shoot through the gaps in its armour.', hp: 1100, pts: 20000, make() {
+  { name: 'LATTICE', sub: 'Shoot through the gaps in its armour.', hp: 900, pts: 20000, make() {
     const b = bossBase('lattice', 3.4, F.h * .40); b.hit = () => [[b.x, b.y, 3.5]]; b.spinning = 1; b.plates = Array.from({ length: 9 }, (_, i) => ({ i, hp: 16, max: 16, back: 0, flash: 0 })); b.pr = 7.6; b.pa = 0;
     b.act = (dt) => { const p2 = b.hp < b.max * .55; b.x = sin(b.t * .37) * F.w * .4; b.y = F.h * .40 + sin(b.t * .8) * 3; b.pa += dt * (p2 ? 1.25 : .8); b.pr = 7.6 + (p2 ? sin(b.t * 1.2) * 1.8 : 0); for (const p of b.plates) { p.flash = max(0, p.flash - dt * 7); if (p.hp <= 0 && (p.back -= dt) <= 0) p.hp = p.max; }
       b.sa = (b.sa || 0) + dt * (p2 ? 1.5 : .95); every(b, 'spiral', p2 ? .135 : .17, dt, () => { for (let i = 0; i < (p2 ? 4 : 3); i++) eb(b.x, b.y, b.sa + i * TAU / (p2 ? 4 : 3), 14, { c: COL.gold, w: .85, h: .85, r: .56 }); });
       every(b, 'ring', p2 ? 3.4 : 4.6, dt, () => { const g = floor(rnd() * 22); for (let i = 0; i < 26; i++) if ((i - g + 26) % 26 > 3) eb(b.x, b.y, i * TAU / 26, 18); }); if (p2) every(b, 'throw', 4.2, dt, () => { const p = b.plates.find((q) => q.hp > 0); if (p) { p.hp = 0; p.back = 5; const a = b.pa + p.i * TAU / 9; const x = b.x + cos(a) * b.pr, y = b.y + sin(a) * b.pr; for (let i = 0; i < 9; i++) eb(x, y, atan2(P.y - y, P.x - x) + rr(-.22, .22), rr(16, 27), { w: .5, h: 1.25 }); boom(x, y, .7, COL.gold); A.fx('kill', x / F.w); } }); };
     b.block = (x, y) => { const d = hypot(x - b.x, y - b.y); if (abs(d - b.pr) > 1.1) return false; const a = atan2(y - b.y, x - b.x); for (const p of b.plates) { if (p.hp <= 0) continue; const q = b.pa + p.i * TAU / 9, df = abs(atan2(sin(a - q), cos(a - q))); if (df * b.pr < 2.1) { p.hp -= 1; p.flash = 1; if (p.hp <= 0) { p.back = 9; boom(x, y, .9, COL.gold); A.fx('kill', x / F.w); } return true; } } return false; }; return b; } },
-  { name: 'HALLUCINATION', sub: 'Only the real one leaves an engine trail.', hp: 1600, pts: 30000, make() {
+  { name: 'HALLUCINATION', sub: 'Only the real one leaves an engine trail.', hp: 1550, pts: 30000, make() {
     const b = bossBase('halluc', 3.4, F.h * .5); b.hit = () => [[b.x, b.y, 3.4], [b.x - 4, b.y + .5, 2], [b.x + 4, b.y + .5, 2]]; b.slot = 1; b.n = 3; b.ghosts = [{ slot: 0 }, { slot: 2 }]; const at = (s) => [(b.n === 1 ? 0 : (s / (b.n - 1) * 2 - 1)) * F.w * .66, F.h * (.5 + .13 * (s % 2))]; b.x = at(1)[0];
     b.act = (dt) => { const p2 = b.hp < b.max * .5; if (p2 && b.n === 3) { b.n = 5; b.ghosts.push({ slot: 3, x: b.x, y: b.y }, { slot: 4, x: b.x, y: b.y }); shuffle(); }
       function shuffle() { const s = [...Array(b.n).keys()].sort(() => rnd() - .5); b.slot = s[0]; b.ghosts.forEach((g, i) => { g.slot = s[i + 1] ?? 0; }); b.shuf = 1; A.fx('slowOn'); R.shock(b.x, b.y, .8, 60); }
@@ -133,7 +120,7 @@ const BOSS = [
       if (b.shuf > 0) return; const all = [b, ...b.ghosts]; every(b, 'vol', p2 ? 1.15 : 1.25, dt, () => { const g = all[(b.vi = (b.vi || 0) + 1) % all.length]; fan(g, 5, .8, 20, { c: COL.violet }); });
       every(b, 'ring', 3.2, dt, () => all.forEach((g, i) => later(i * .25, () => ringOf(g, p2 ? 10 : 12, 13, rnd() * 3, { c: COL.pink, w: .8, h: .8, r: .52 })))); if (p2) every(b, 'beam', 6.5, dt, () => all.forEach((g, i) => i % 2 === 0 && beam({ e: g, a: -PI / 2, tele: 1.2, dur: .7, w: 1.1, c: COL.violet }))); };
     b.decoy = (x, y) => b.ghosts.some((g) => hypot(x - g.x, y - g.y) < 3.4 && (g.f = 1)); return b; } },
-  { name: 'OVERMIND', sub: 'It has been watching you. Shoot the eye.', hp: 2900, pts: 80000, make() {
+  { name: 'OVERMIND', sub: 'It has been watching you. Shoot the eye.', hp: 3100, pts: 80000, make() {
     const b = bossBase('overmind', 6, F.h * .50); b.hit = () => [[b.x, b.y, 5.4]]; b.lid = 0; b.ix = b.iy = 0; b.stage = 0;
     b.armor = () => b.lid > .5 ? 0 : 1; b.act = (dt) => { const k = b.hp / b.max, st = k > .68 ? 0 : k > .34 ? 1 : 2; if (st !== b.stage) { b.stage = st; b.shut = 6.5; BEAMS = []; EB.forEach((q) => pop(q)); EB = []; R.shock(b.x, b.y, 1.6, 55); A.fx('big'); shakeBy(.8); say(['', 'You hurt me. Noted. Filed. Hated.', 'I am the last thing you will ever teach.'][st]); Q.hunters(2 + st); Q.rain(14); if (st === 2) Q.lancers(2); }
       b.shut = max(0, (b.shut || 0) - dt); if (b.shut > 0 && !E.some((e) => !e.boss)) b.shut = min(b.shut, .3); b.lid = damp(b.lid, b.shut > 0 ? 1 : 0, 7, dt); b.x = sin(b.t * .3) * F.w * .3; b.y = F.h * .5 + sin(b.t * .7) * 1.4; const a = aim(b); b.ix = damp(b.ix, cos(a) * 2.5, 4, dt); b.iy = damp(b.iy, sin(a) * 2.5, 4, dt);
@@ -143,7 +130,7 @@ const BOSS = [
 ];
 function every(o, k, sec, dt, f) { const T2 = o.tm || (o.tm = {}); if (T2[k] === undefined) T2[k] = sec * .55; T2[k] -= dt / cad() * .8; if (T2[k] <= 0) { T2[k] += sec; if (T2[k] < 0) T2[k] = sec; f(); } }
 function bossBase(type, r, sy) { return { type, boss: true, x: 0, y: topY() + 14, vx: 0, vy: 0, r, t: 0, flash: 0, rot: PI, bank: 0, s: 1, size: 6, armor: () => 1, sy, brain(e, dt) { if (e.t < 2.4) { e.y = damp(e.y, sy, 1.9, dt); return; } if (e.dead) return; e.act(dt); } }; }
-function startBoss() { const d = BOSS[(floor(G.wave / 5) - 1) % 4]; boss = d.make(); boss.name = d.name; boss.pts = d.pts * (1 + S.loop); boss.hp = boss.max = d.hp * (1 + S.loop * 1.1); E.push(boss); A.set({ boss: true }); A.fx('boom'); shakeBy(.6); UI.boss(boss); }
+function startBoss() { const d = BOSS.find((q) => q.name === LV().boss); boss = d.make(); boss.name = d.name; boss.pts = d.pts * (1 + S.loop); boss.hp = boss.max = d.hp * (1 + S.loop * 1.1); E.push(boss); A.set({ boss: true }); A.fx('boom'); shakeBy(.6); UI.boss(boss); }
 
 /* ---------- damage ---------- */
 function hurtEnemy(e, dmg, x, y, src) {
@@ -156,11 +143,12 @@ const mult = () => min(8, 1 + floor(S.chain / 6)), vibeX = () => P.vibe > 0 ? 2 
 function addScore(n) { S.score += round(n); }
 function killEnemy(e) {
   e.dead = true; if (e.boss) return killBoss(e); S.kills++; W.kills++; const m0 = mult(); S.chain++; S.chainT = 3.2; S.bestChain = max(S.bestChain, S.chain); if (mult() > m0) UI.mult(mult());
+  if (e.type === 'brood') hatch(e);
   const pts = e.pts * mult() * vibeX(); addScore(pts); const c = e.type === 'weaver' ? COL.violet : e.type === 'bulwark' ? COL.gold : COL.coral; boom(e.x, e.y, e.size, c); A.fx(e.size > 1.9 ? 'big' : 'kill', e.x / F.w, e.size); P.oc = min(1, P.oc + .012 * e.size + .008);
   if (e.size > 1.2) { R.shock(e.x, e.y, .25 + e.size * .24, 34); shakeBy(.07 * e.size); UI.pop(e.x, e.y, pts, e.size > 1.9); if (e.size > 1.9) G.stop = .05; } else if (mult() > 3) UI.pop(e.x, e.y, pts);
-  for (let i = 0; i < ceil(e.size * 1.6); i++) item(e.x, e.y, 'data'); if (rnd() < (.012 + .02 * e.size) * (P.up.magnet ? 1.4 : 1) || S.dry > (P.weapon < 2 ? 20 : 42)) { S.dry = 0; item(e.x, e.y, dropKind()); } else S.dry++;
+  for (let i = 0; i < ceil(e.size * 1.6); i++) item(e.x, e.y, 'data'); if (rnd() < (.012 + .02 * e.size) * (P.up.magnet ? 1.4 : 1) || S.dry > (P.weapon < 2 ? (G.li ? 18 : 7) : G.li ? 42 : 24)) { S.dry = 0; item(e.x, e.y, dropKind()); } else S.dry++;
 }
-function dropKind() { if (P.weapon < 2 && G.wave > 1) return 'weapon'; const w = [P.weapon < 1 + G.wave / 3 ? 2.6 : P.weapon < 4 ? .6 : 0, 1.6, P.hull < P.maxHull ? 1.5 : .1, 1.7, 1.7, .75, .7]; let t = rnd() * w.reduce((a, b) => a + b); for (let i = 0; i < w.length; i++) if ((t -= w[i]) <= 0) return POWER[i].k; return 'shield'; }
+function dropKind() { if (P.weapon < 2) return 'weapon'; const w = [P.weapon < 1.5 + G.wave / 3.5 ? 2.6 : P.weapon < 4 ? .6 : 0, 1.6, P.hull < P.maxHull ? 1.5 : .1, 1.7, 1.7, .75, .7]; let t = rnd() * w.reduce((a, b) => a + b); for (let i = 0; i < w.length; i++) if ((t -= w[i]) <= 0) return POWER[i].k; return 'shield'; }
 function killBoss(b) {
   A.set({ boss: false }); boss = null; UI.boss(null); BEAMS = []; for (const q of EB) pop(q); EB = []; P.inv = 6; for (const e of E) if (!e.boss && !e.dead) later(rnd() * .9, () => !e.dead && killEnemy(e));
   E.push(Object.assign(b, { brain(e, dt) { e.y -= 1.2 * dt; e.rot += dt * .08; if (rnd() < dt * 11) { const x = e.x + rr(-8, 8), y = e.y + rr(-5, 5); boom(x, y, rr(.8, 2)); A.fx('kill', 0, 2); shakeBy(.1); } if (e.end !== undefined && (e.end -= dt) <= 0) { e.gone = true; finale(e); } }, end: 1.9, dead: false, dying: true, act: () => {} })); b.hp = 1e9; b.hit = () => []; G.stop = .22; A.fx('big');
@@ -174,11 +162,11 @@ function item(x, y, k, sp = 12) { const a = rnd() * TAU, v = rr(.3, 1) * sp; ITE
 
 function hurtPlayer() {
   if (P.inv > 0 || P.dead || G.phase === 'bonus') return; if (P.shield > 0 || P.aegis) { if (P.aegis) { P.aegis = false; P.aegisT = P.up.aegis > 1 ? 10 : 18; } else P.shield = max(0, P.shield - 4); P.inv = 1; P.hitShield = 1; R.shock(P.x, P.y, .7, 40); A.fx('tink'); clearNear(9); return; }
-  P.hull--; W.hurt++; S.hits++; P.inv = 2.4; if (P.weapon > 1) P.weapon--; S.chain = floor(S.chain / 2); R.env.hit = 1; G.stop = .13; shakeBy(.9); A.fx('hurt'); boom(P.x, P.y, 1.6, COL.cyan, true); R.shock(P.x, P.y, 1.4, 46); clearNear(17); UI.dirty = true;
+  P.hull--; W.hurt++; S.hits++; P.inv = 2.4; if (P.weapon > 1 && G.li) P.weapon--; S.chain = floor(S.chain / 2); R.env.hit = 1; G.stop = .13; shakeBy(.9); A.fx('hurt'); boom(P.x, P.y, 1.6, COL.cyan, true); R.shock(P.x, P.y, 1.4, 46); clearNear(17); UI.dirty = true;
   if (P.hull <= 0) die('Your ship was destroyed.');
 }
 function clearNear(r) { EB = EB.filter((q) => { if (hypot(q.x - P.x, q.y - P.y) < r) { burst(q.x, q.y, 2, q.c, 10, .3, .25); return false; } return true; }); }
-function leak(e) { S.earth = max(0, S.earth - e.dmg); S.leaks++; W.leaks++; const at = R.burnEarth(clamp(e.x * 1.1, -70, 70), e.dmg > 3 ? 1.2 : .7); burst(at.x, at.y, 26, COL.coral, 24, 1.1, 1.6, { z: at.z, b: 2.4 }); burst(at.x, at.y, 10, COL.gold, 8, 1.6, 3.2, { z: at.z, st: 0 }); A.fx('leak', e.x / F.w, 1); shakeBy(.16); UI.earthHit(); if (S.earth <= 0) die('Earth has fallen.'); }
+function leak(e) { S.earth = max(0, S.earth - e.dmg * LV().leak); G.lv.earth = min(G.lv.earth, S.earth); S.leaks++; W.leaks++; const at = R.burnEarth(clamp(e.x * 1.1, -70, 70), e.dmg > 3 ? 1.2 : .7); burst(at.x, at.y, 26, COL.coral, 24, 1.1, 1.6, { z: at.z, b: 2.4 }); burst(at.x, at.y, 10, COL.gold, 8, 1.6, 3.2, { z: at.z, st: 0 }); A.fx('leak', e.x / F.w, 1); shakeBy(.16); UI.earthHit(); if (S.earth <= 0) die('Earth has fallen.'); }
 function die(why) { if (P.dead || G.mode !== 'play') return; P.dead = true; S.why = why; G.slowmo = 1.7; A.fx('boom'); A.set({ boss: false }); for (let i = 0; i < 6; i++) later(i * .12, () => boom(P.x + rr(-2, 2), P.y + rr(-2, 2), 2.4, COL.cyan, true)); burst(P.x, P.y, 260, COL.cyan, 70, 1.8, .4, { b: 3, st: .05 }); R.shock(P.x, P.y, 2.4, 50); R.env.flash = .6 * SET.flash; shakeBy(1.2); G.over = 2.6; }
 function fireNova() { if (P.bombs <= 0 || nova || P.dead || G.mode !== 'play' || G.phase === 'bonus') return; P.bombs--; S.novas++; nova = { x: P.x, y: P.y, r: 0, hit: new Set() }; P.inv = max(P.inv, 1.6); A.fx('nova'); R.shock(P.x, P.y, 2.8, 74); R.env.flash = .5 * SET.flash; shakeBy(.9); burst(P.x, P.y, 200, COL.ice, 90, 1.1, .5, { b: 3, st: .05 }); }
 function toggleOC() { if (P.ocOn) { P.ocOn = false; A.fx('slowOff'); } else if (P.oc > .2 && !P.dead && G.mode === 'play') { P.ocOn = true; W.oc++; A.fx('slowOn'); R.shock(P.x, P.y, .8, 80); } }
@@ -190,35 +178,37 @@ function takePower(k) {
 }
 
 /* ---------- run flow ---------- */
-function newRun(wave = 1) {
+function newRun(level = 1) {
   Object.assign(P, { x: 0, y: -F.h * .55, vx: 0, vy: 0, hull: 3, maxHull: 3, bombs: 2, weapon: 1, rapid: 0, triple: 0, shield: 0, vibe: 0, inv: 2, oc: .35, ocOn: false, up: {}, cd: 0, mcd: 0, dead: false, aegis: false, aegisT: 0, bank: 0, pitch: 0, hitShield: 0, side: 1 });
   S = { score: 0, kills: 0, chain: 0, chainT: 0, bestChain: 0, earth: 100, leaks: 0, hits: 0, grazes: 0, novas: 0, bosses: 0, shots: 0, landed: 0, time: 0, loop: 0, dry: 0, demo: G.demo };
-  E = []; EB = []; PB = []; ITEMS = []; BEAMS = []; DEBRIS = []; MISS = []; ARCS = []; DEFER = []; nova = portal = boss = null; mut = {}; lastMut = []; R.clearFires(); G.slowmo = 0; G.over = 0; G.stop = 0; A.set({ boss: false, vibe: false, slow: 1 }); A.resetCombo(); UI.boss(null); G.mode = 'play'; startWave(wave); UI.show('hud');
+  E = []; EB = []; PB = []; ITEMS = []; BEAMS = []; DEBRIS = []; MISS = []; ARCS = []; DEFER = []; nova = portal = boss = null; mut = {}; lastMut = []; R.clearFires(); G.slowmo = 0; G.over = 0; G.stop = 0; A.set({ boss: false, vibe: false, slow: 1 }); A.resetCombo(); UI.boss(null); clearHazards(); const kit = loadout(level); if (kit) Object.assign(P, { up: { ...kit.up }, weapon: kit.weapon, maxHull: kit.maxHull, hull: kit.maxHull, bombs: max(2, kit.bombs) }); else P.shield = 8; G.mode = 'play'; startWave((level - 1) * PER + 1); UI.show('hud');
 }
 function startWave(n) {
-  G.wave = n; S.loop = floor((n - 1) / LAST_WAVE); W = { t: 0, left: 0, right: 0, shots: 0, hits: 0, dist: 0, ySum: 0, hurt: 0, kills: 0, leaks: 0, oc: 0 }; const sec = floor((n - 1) / 5) % 4; R.setSector(sec); A.set({ sector: sec }); G.phase = 'intro'; G.pt = 0; const isBoss = n % 5 === 0;
-  script = isBoss ? [] : writeWave(n); if (P.up.aegis) P.aegis = true;
-  if (isBoss) { UI.warn(BOSS[(n / 5 - 1) % 4]); A.fx('warn'); } else UI.banner(`Wave ${n}`, (n - 1) % 5 === 0 ? R.SECTORS[sec].name : ''); if (SAY[n]) later(isBoss ? 2.4 : 1.3, () => say(SAY[n]));
+  G.wave = n; G.level = floor((n - 1) / PER) + 1; G.sub = (n - 1) % PER + 1; G.li = (G.level - 1) % 8; S.loop = floor((G.level - 1) / 8); G.th = 1 + G.li * 2.6 + (G.sub - 1) * .7 + S.loop * 14; // th is the overall threat, 1 to about 21
+  W = { t: 0, left: 0, right: 0, shots: 0, hits: 0, dist: 0, ySum: 0, hurt: 0, kills: 0, leaks: 0, oc: 0 }; R.setSector(G.li); A.set({ sector: G.li }); G.phase = 'intro'; G.pt = 0; HZ = {}; const L = LV(), isBoss = G.sub === PER;
+  if (G.sub === 1) { S.earth = 100; P.hull = P.maxHull; P.dead = false; clearHazards(); G.lv = { hits: S.hits, score: S.score, earth: 100 }; if (!S.demo && !S.loop) { SAVE.open = max(SAVE.open, G.li + 1); SAVE.cp[G.li + 1] = { up: { ...P.up }, weapon: P.weapon, maxHull: P.maxHull, bombs: P.bombs }; keepSave(); } }
+  script = isBoss ? [] : writeWave(); if (P.up.aegis) P.aegis = true;
+  if (isBoss) { UI.warn(BOSS.find((q) => q.name === L.boss)); A.fx('warn'); } else if (G.sub === 1) UI.card(G.level, L.n, L.hint); else UI.banner(`Wave ${G.sub}`, ''); later(isBoss ? 2.4 : G.sub === 1 ? 3.4 : 1.3, () => say(L.say[G.sub - 1]));
 }
 const say = (t) => { UI.say(t); A.fx('voice'); };
 function waveClear() {
-  G.phase = 'clear'; G.pt = 0; const bonus = (W.leaks ? 0 : 1000 * G.wave) + (W.hurt ? 0 : 500 * G.wave); addScore(bonus); S.earth = min(100, S.earth + 4); A.fx('clear');
+  G.phase = 'clear'; G.pt = 0; const bonus = (W.leaks ? 0 : 1000 * G.wave) + (W.hurt ? 0 : 500 * G.wave); addScore(bonus); S.earth = min(100, S.earth + (G.li ? 4 : 8)); A.fx('clear');
   UI.banner('Wave clear', !W.leaks && !W.hurt ? `Flawless defence. +${bonus.toLocaleString('en')}` : !W.leaks ? `No leaks. +${bonus.toLocaleString('en')}` : !W.hurt ? `No hits taken. +${bonus.toLocaleString('en')}` : `${W.leaks} got through to Earth.`); for (const i of ITEMS) i.pull = true;
 }
 function report() { // choose the strongest reading of the wave just played, and avoid repeating the last two
-  mut = {}; const r = READS.map((q) => [q.s() * (q.id === lastMut[0] ? .1 : q.id === lastMut[1] ? .45 : 1), q]).sort((a, b) => b[0] - a[0])[0][1]; const lines = r.t(); mut.id = r.id; lastMut = [r.id, lastMut[0]]; return lines; }
-function draft() { const pool = Object.keys(UP).filter((k) => (P.up[k] || 0) < UP[k].max).sort(() => rnd() - .5).slice(0, 3); const boss5 = G.wave % 5 === 0; const lines = boss5 ? (mut = {}, [`Sector ${floor(G.wave / 5)} lost.`, 'I am rebuilding. So should you.']) : report();
+  mut = {}; const r = READS.filter((q) => G.li || !['snipe', 'divers', 'evade'].includes(q.id)).map((q) => [q.s() * (q.id === lastMut[0] ? .1 : q.id === lastMut[1] ? .45 : 1), q]).sort((a, b) => b[0] - a[0])[0][1]; const lines = r.t(); mut.id = r.id; lastMut = [r.id, lastMut[0]]; return lines; }
+function draft() { const pool = Object.keys(UP).filter((k) => (P.up[k] || 0) < UP[k].max).sort(() => rnd() - .5).slice(0, 3); const boss5 = G.sub === PER; const lines = boss5 ? (mut = {}, [`You broke ${LV().boss}.`, 'I am rebuilding. So should you.']) : report();
   if (!pool.length) return startWave(G.wave + 1); G.mode = 'upgrade'; ptr.fire = false; UI.draft(lines, pool.map((k) => ({ k, n: UP[k].n, lv: (P.up[k] || 0) + 1, max: UP[k].max, d: UP[k].d[P.up[k] || 0] }))); }
 function choose(k) { if (G.mode !== 'upgrade') return; const l = P.up[k] = (P.up[k] || 0) + 1; if (k === 'hull') { P.maxHull++; P.hull = P.maxHull; } if (k === 'nova') P.bombs += l > 2 ? 3 : 2; if (k === 'aegis') P.aegis = true; A.fx('pick'); G.mode = 'play'; UI.show('hud'); R.shock(P.x, P.y, .8, 50); burst(P.x, P.y, 60, COL.cyan, 34, .9, .4, { b: 3 }); P.inv = 1.5; startWave(G.wave + 1); }
 function endRun(win) { G.mode = 'over'; P.ocOn = false; A.set({ slow: 1, vibe: false }); UI.over(win); }
 
 function director(dt) {
   G.pt += dt; W.t += dt; S.time += dt;
-  if (G.phase === 'intro') { if (G.pt > (G.wave % 5 ? 1.5 : 2.6)) { G.phase = 'fight'; G.pt = 0; if (G.wave % 5 === 0) startBoss(); } }
-  else if (G.phase === 'fight') { if (G.wave % 5) { while (script.length && script[0][0] <= G.pt) script.shift()[1](); if (script.length && !E.length && script[0][0] - G.pt > .5) G.pt = script[0][0] - .5; if (!script.length && !E.length) waveClear(); } else if (!E.length && !boss && G.pt > 3 && !DEFER.length) waveClear(); }
-  else if (G.phase === 'clear') { if (G.pt > 2.3) { if (G.wave === LAST_WAVE) { S.won = true; endRun(true); } else if (G.wave % 5 === 0) { G.phase = 'portal'; G.pt = 0; portal = { x: 0, y: F.h * .35, t: 0 }; A.fx('power'); UI.banner('Vibeverse portal', 'Fly in'); } else draft(); } }
-  else if (G.phase === 'portal') { portal.t += dt; const d = hypot(P.x - portal.x, P.y - portal.y); const pull = 5 + G.pt * 3.5; P.x += (portal.x - P.x) / max(d, 1) * pull * dt; P.y += (portal.y - P.y) / max(d, 1) * pull * dt; if (d < 5) { portal = null; G.phase = 'bonus'; G.pt = 0; A.fx('warp'); R.shock(P.x, P.y, 2.4, 60); R.env.flash = .7 * SET.flash; UI.banner('Hyperspace', 'Grab everything'); G.bi = 0; R.setSector(floor(G.wave / 5) % 4); } }
-  else if (G.phase === 'bonus') { R.env.warp = damp(R.env.warp, G.pt < 8.2 ? 1 : 0, 2.2, dt); P.inv = 1; G.bi -= dt; if (G.bi <= 0 && G.pt < 7.6) { G.bi = .075; const x = sin(G.pt * 1.7) * F.w * .55 + sin(G.pt * 3.9) * F.w * .2; for (const o of [-1.4, 1.4]) ITEMS.push({ x: x + o, y: F.h + 3, k: 'data', vx: 0, vy: -30, t: 0, a: 0, rail: true }); if (rnd() < .012) ITEMS.push({ x, y: F.h + 3, k: dropKind(), vx: 0, vy: -26, t: 0, a: 0, rail: true }); } if (G.pt > 9.6) { R.env.warp = 0; draft(); } }
+  if (G.phase === 'intro') { if (G.pt > (G.sub === 1 ? 3.5 : G.sub === PER ? 2.6 : 1.5)) { G.phase = 'fight'; G.pt = 0; if (G.sub === PER) startBoss(); } }
+  else if (G.phase === 'fight') { if (G.sub < PER) { while (script.length && script[0][0] <= G.pt) script.shift()[1](); if (script.length && !E.length && script[0][0] - G.pt > .5) G.pt = script[0][0] - .5; if (!script.length && !E.length) waveClear(); } else if (!E.length && !boss && G.pt > 3 && !DEFER.length) waveClear(); }
+  else if (G.phase === 'clear') { if (G.pt > 2.3) { if (G.wave % LAST_WAVE === 0) levelDone(); else if (G.sub === PER) { G.phase = 'portal'; G.pt = 0; portal = { x: 0, y: F.h * .35, t: 0 }; A.fx('power'); UI.banner('Vibeverse portal', 'Fly in'); } else draft(); } }
+  else if (G.phase === 'portal') { portal.t += dt; const d = hypot(P.x - portal.x, P.y - portal.y); const pull = 5 + G.pt * 3.5; P.x += (portal.x - P.x) / max(d, 1) * pull * dt; P.y += (portal.y - P.y) / max(d, 1) * pull * dt; if (d < 5) { portal = null; G.phase = 'bonus'; G.pt = 0; A.fx('warp'); R.shock(P.x, P.y, 2.4, 60); R.env.flash = .7 * SET.flash; UI.banner('Hyperspace', 'Grab everything'); G.bi = 0; R.setSector(G.level % 8); clearHazards(); } }
+  else if (G.phase === 'bonus') { R.env.warp = damp(R.env.warp, G.pt < 8.2 ? 1 : 0, 2.2, dt); P.inv = 1; G.bi -= dt; if (G.bi <= 0 && G.pt < 7.6) { G.bi = .075; const x = sin(G.pt * 1.7) * F.w * .55 + sin(G.pt * 3.9) * F.w * .2; for (const o of [-1.4, 1.4]) ITEMS.push({ x: x + o, y: F.h + 3, k: 'data', vx: 0, vy: -30, t: 0, a: 0, rail: true }); if (rnd() < .012) ITEMS.push({ x, y: F.h + 3, k: dropKind(), vx: 0, vy: -26, t: 0, a: 0, rail: true }); } if (G.pt > 9.6) { R.env.warp = 0; levelDone(); } }
 }
 
 /* ---------- player ---------- */
@@ -267,9 +257,10 @@ function step(dtReal) {
     for (const s of [-1, 1]) if (rnd() < pdt * 70) R.particle(P.x + s * .72 * cos(P.bank), P.y - 2.6, 0, P.vx * .15 + rr(-1, 1), -20 + rr(-6, 2), 0, .34, .34, P.vibe > 0 ? [rnd(), rnd(), 1] : COL.cyan, 1.7, 2, .02);
     if (P.up.missiles) { P.mcd -= pdt; if (P.mcd <= 0 && target(P.x, P.y)) { P.mcd = P.up.missiles > 2 ? 1.1 : 1.4; const used = new Set(); for (let i = 0; i < P.up.missiles * 2; i++) { const s = i % 2 ? 1 : -1, t = target(P.x, P.y, used); used.add(t); MISS.push({ x: P.x + s * 2, y: P.y, a: PI / 2 + s * rr(1.1, 1.8), v: 24, t: 0, tg: t }); } A.fx('missile', P.x / F.w); } }
   }
+  hazards(dt);
   // player shots
-  for (const b of PB) { b.x += b.vx * dt; b.y += b.vy * dt; if (b.y > F.h + 4 || abs(b.x) > F.w + 6) { b.x = 1e4; continue; } if (boss && !boss.dying) { if (boss.block && boss.block(b.x, b.y)) { A.fx('tink', b.x / F.w); burst(b.x, b.y, 3, COL.gold, 20, .25, .2); b.x = 1e4; continue; } if (boss.decoy && boss.decoy(b.x, b.y)) { A.fx('tink', b.x / F.w); burst(b.x, b.y, 2, COL.violet, 14, .25, .25); b.x = 1e4; continue; } }
-    for (const e of E) { if (e.dead || e.t < 0 || e === b.last) continue; let h = false; if (e.boss) { for (const c of e.hit()) if (hypot(b.x - c[0], b.y - c[1]) < c[2]) { h = true; break; } } else h = abs(b.x - e.x) < e.r + .5 && abs(b.y - e.y) < e.r + 1.2; if (!h) continue; W.hits++; S.landed++; hurtEnemy(e, b.d * (b.crit ? 3 : 1), b.x, b.y); burst(b.x, b.y, b.crit ? 8 : 3, b.crit ? COL.gold : COL.ice, b.crit ? 32 : 22, .26, .22, { vy: 6 }); if (b.n-- > 0) b.last = e; else { b.x = 1e4; break; } } }
+  for (const b of PB) { b.x += b.vx * dt; b.y += b.vy * dt; if (b.y > F.h + 4 || abs(b.x) > F.w + 6) { b.x = 1e4; continue; } if (ROCKS.length && rockHit(b)) { b.x = 1e4; W.hits++; S.landed++; continue; } if (boss && !boss.dying) { if (boss.block && boss.block(b.x, b.y)) { A.fx('tink', b.x / F.w); burst(b.x, b.y, 3, COL.gold, 20, .25, .2); b.x = 1e4; continue; } if (boss.decoy && boss.decoy(b.x, b.y)) { A.fx('tink', b.x / F.w); burst(b.x, b.y, 2, COL.violet, 14, .25, .25); b.x = 1e4; continue; } }
+    for (const e of E) { if (e.dead || e.t < 0 || e === b.last) continue; let h = false; let hm = 1; if (e.boss) { for (const c of e.hit()) if (hypot(b.x - c[0], b.y - c[1]) < c[2]) { h = true; hm = c[3] || 1; break; } } else h = abs(b.x - e.x) < e.r + .5 && abs(b.y - e.y) < e.r + 1.2; if (!h) continue; W.hits++; S.landed++; hurtEnemy(e, b.d * hm * (b.crit ? 3 : 1), b.x, b.y); burst(b.x, b.y, b.crit ? 8 : 3, b.crit ? COL.gold : COL.ice, b.crit ? 32 : 22, .26, .22, { vy: 6 }); if (b.n-- > 0) b.last = e; else { b.x = 1e4; break; } } }
   PB = PB.filter((b) => b.x < 9e3);
   for (const m of MISS) { m.t += dt; if (!m.tg || m.tg.dead || m.tg.dying) m.tg = target(m.x, m.y); if (m.tg) { let d = atan2(m.tg.y - m.y, m.tg.x - m.x) - m.a; d = atan2(sin(d), cos(d)); m.a += clamp(d, -1, 1) * min(1, 3 + m.t * 9) * dt * 4; } m.v = min(66, m.v + 70 * dt); m.x += cos(m.a) * m.v * dt; m.y += sin(m.a) * m.v * dt; if (rnd() < dt * 60) R.particle(m.x, m.y, 0, 0, 0, 0, .4, .32, COL.cyan, 1.2, 1, 0); if (m.t > 4) m.x = 1e4;
     else if (m.tg && hypot(m.x - m.tg.x, m.y - m.tg.y) < m.tg.r + .8) { hurtEnemy(m.tg, 3.4, m.x, m.y, 'arc'); burst(m.x, m.y, 14, COL.cyan, 26, .4, .4, { b: 3 }); G.flashes.push({ x: m.x, y: m.y, s: 2.6, t: 0, d: .16, c: COL.cyan }); m.x = 1e4; } } MISS = MISS.filter((m) => m.x < 9e3);
@@ -278,11 +269,11 @@ function step(dtReal) {
     if (mut.id === 'evade' && e.type === 'drone' && !e.dv) { for (const b of PB) if (b.y < e.y && e.y - b.y < 15 && abs(b.x - e.x) < 2) { e.dodge = damp(e.dodge, (e.x >= b.x ? 1 : -1) * 3.6, 9, dt); break; } e.dodge = damp(e.dodge, 0, 1.4, dt); e.x += e.dodge * dt * 5; }
     if (dt > 0) { e.vx = e.brain === B.dive || e.brain === B.hunt ? e.vx : (e.x - ox) / dt; if (e.brain !== B.form && e.brain !== B.dive && e.brain !== B.hunt) e.vy = (e.y - oy) / dt; }
     if (!e.part && !e.boss && (e.y < -F.h - 4)) { e.dead = true; leak(e); } else if (e.brain === B.flank && e.x * e.side < -F.w - 6) e.dead = true;
-    if (!P.dead && !e.dead && !e.dying) { let d; if (e.boss) d = min(...e.hit().map((c) => hypot(P.x - c[0], P.y - c[1]) - c[2])); else d = hypot(P.x - e.x, P.y - e.y) - e.r; if (d < .9) { hurtPlayer(); if (!e.boss && !e.part) hurtEnemy(e, 20, e.x, e.y, 'arc'); } } }
+    if (!P.dead && !e.dead && !e.dying) { let d; if (e.boss) d = min(99, ...e.hit().map((c) => hypot(P.x - c[0], P.y - c[1]) - c[2])); else d = hypot(P.x - e.x, P.y - e.y) - e.r; if (d < .9) { hurtPlayer(); if (!e.boss && !e.part) hurtEnemy(e, 20, e.x, e.y, 'arc'); } } }
   E = E.filter((e) => !(e.gone || (e.dead && !e.dying)));
   // enemy shots, with graze
   for (const q of EB) { q.t += dt; q.x += q.vx * dt; q.y += q.vy * dt; if (abs(q.x) > F.w + 4 || abs(q.y) > F.h + 5) { q.x = 1e4; continue; } if (P.dead) continue; const d = hypot(q.x - P.x, q.y - P.y); if (d < q.r + .42) { q.x = 1e4; hurtPlayer(); if (G.mode !== 'play') break; } else if (d < 3.1 && !q.g) { q.g = true; S.grazes++; addScore(20 * mult() * vibeX()); if (!P.ocOn) P.oc = min(1, P.oc + .026); A.fx('graze', q.x / F.w); burst((q.x + P.x) / 2, (q.y + P.y) / 2, 4, COL.ice, 18, .3, .18, { b: 3 }); } } EB = EB.filter((q) => q.x < 9e3);
-  for (const b of BEAMS) { b.t += dt; if (b.e.dead || b.e.dying || (b.e.hp !== undefined && b.e.hp <= 0)) { b.t = 99; continue; } if (b.t > b.tele * .75) b.a += b.spin * dt; if (b.t >= b.tele && !b.on) { b.on = true; A.fx('beam', b.e.x / F.w); shakeBy(.12); } if (b.on && !P.dead && beamDist(b, P.x, P.y) < b.w * .62 + .35) hurtPlayer(); } BEAMS = BEAMS.filter((b) => b.t < b.tele + b.dur);
+  for (const b of BEAMS) { b.t += dt; if (b.e.dead || b.e.dying || (b.zig && G.phase !== 'fight') || (b.e.hp !== undefined && b.e.hp <= 0)) { b.t = 99; continue; } if (b.t > b.tele * .75) b.a += b.spin * dt; if (b.t >= b.tele && !b.on) { b.on = true; A.fx(b.zig ? 'zap' : 'beam', b.e.x / F.w); shakeBy(.12); } if (b.on && !P.dead && beamDist(b, P.x, P.y) < b.w * .62 + .35) hurtPlayer(); } BEAMS = BEAMS.filter((b) => b.t < b.tele + b.dur);
   if (P.up.blades && !P.dead) { const n = [0, 2, 3, 5][P.up.blades], rad = P.up.blades > 2 ? 7 : 5.2; P.bl = Array.from({ length: n }, (_, i) => { const a = G.t * 3.6 + i * TAU / n; return [P.x + cos(a) * rad, P.y + sin(a) * rad, a]; }); for (const [x, y] of P.bl) { for (const q of EB) if (hypot(q.x - x, q.y - y) < 1.5) { burst(q.x, q.y, 3, COL.cyan, 14, .25, .25); q.x = 1e4; } for (const e of E) if (!e.dead && e.t > 0 && !e.dying && hypot(e.x - x, e.y - y) < e.r + 1) hurtEnemy(e, 16 * dt, x, y, 'arc'); } EB = EB.filter((q) => q.x < 9e3); } else P.bl = null;
   if (nova) { nova.r += 78 * dt; const dm = 34 * (1 + .5 * (P.up.nova || 0)); EB = EB.filter((q) => { if (hypot(q.x - nova.x, q.y - nova.y) < nova.r) { pop(q); return false; } return true; }); for (const e of [...E]) if (!nova.hit.has(e) && !e.dead && !e.dying && e.t > 0 && hypot(e.x - nova.x, e.y - nova.y) < nova.r + e.r) { nova.hit.add(e); hurtEnemy(e, dm * (e.boss ? 1.6 : 1), e.x, e.y, 'arc'); } if (nova.r > 110) nova = null; }
   // pick-ups
@@ -301,10 +292,11 @@ function draw(dt) {
     R.sprite('glow', x, y - 2.6, 3.2, 3.2, 0, fc, .35); if (G.muzzle > 0) R.sprite('glow', x, y + 3, 2.2, 2.6, 0, COL.ice, G.muzzle * .6); if (P.ocOn || S.showCore) R.sprite('orb', x, y, .5, .5, 0, COL.cyan, .95, 0, 1.2);
     if (P.shield > 0 || P.aegis || P.hitShield > 0) { const low = P.shield > 0 && P.shield < 2 && floor(t * 8) % 2; if (!low) R.sprite('hex', x, y, 4.6 + P.hitShield, 4.6 + P.hitShield, t * .3, P.aegis && !P.shield ? COL.cyan : [.3, .5, 1], .85, P.hitShield, .6); }
     if (play && P.up?.wing) for (let i = 0; i < P.up.wing; i++) { const [wx, wy] = wingPos(i); R.model('wing', wx, wy, 0, 0, pw, 0, 1); R.sprite('flame', wx, wy - 1.5, .3, .9, 0, COL.cyan); } if (P.bl) for (const [bx, by, a] of P.bl) { R.model('blade', bx, by, 0, 0, 0, a, 1.2); R.sprite('glow', bx, by, 2.4, 2.4, 0, COL.cyan, .4); } }
-  for (const e of E) { if (e.t < 0) continue; if (e.boss) { drawBoss(e, t, beat); continue; } R.model(e.type, e.x, e.y, e.z || 0, 0, e.type === 'weaver' || e.type === 'mite' ? 0 : -e.bank * .8, e.rot, e.s, e.flash, beat * .5 + e.flash); if (e.type !== 'mite' && e.type !== 'turret' && e.type !== 'weaver') { const bx = cos(e.rot - PI / 2), by = sin(e.rot - PI / 2); R.sprite('flame', e.x + bx * 2.0, e.y + by * 2.0, .42, 1.1 + rnd() * .3, e.rot, e.type === 'bulwark' ? COL.gold : COL.coral, .8); } R.sprite('glow', e.x, e.y, e.r * 2, e.r * 2, 0, e.type === 'weaver' ? COL.violet : COL.coral, .16 + beat * .1, 0, .5); if (e.max > 20 && e.hp < e.max) bar(e.x, e.y + e.r + 1.6, 2.6, e.hp / e.max); }
+  drawHazards(dt);
+  for (const e of E) { if (e.t < 0) continue; if (e.boss) { drawBoss(e, t, beat); continue; } R.model(e.type, e.x, e.y, e.z || 0, 0, e.type === 'weaver' || e.type === 'mite' ? 0 : -e.bank * .8, e.rot, e.s, e.flash, beat * .5 + e.flash, (e.hid || 0) * .97); if (e.hid > .4) continue; if (e.type !== 'brood' && e.type !== 'mite' && e.type !== 'turret' && e.type !== 'weaver') { const bx = cos(e.rot - PI / 2), by = sin(e.rot - PI / 2); R.sprite('flame', e.x + bx * 2.0, e.y + by * 2.0, .42, 1.1 + rnd() * .3, e.rot, e.type === 'bulwark' ? COL.gold : COL.coral, .8); } R.sprite('glow', e.x, e.y, e.r * 2, e.r * 2, 0, e.type === 'weaver' ? COL.violet : COL.coral, .16 + beat * .1, 0, .5); if (e.max > 20 && e.hp < e.max) bar(e.x, e.y + e.r + 1.6, 2.6, e.hp / e.max); }
   for (const b of PB) R.sprite('bolt', b.x, b.y, (b.crit ? .62 : .42) * b.s, (b.crit ? 2.5 : 1.9) * b.s, atan2(-b.vx, b.vy), b.crit ? COL.gold : P.vibe > 0 ? [.5 + .5 * sin(b.y * .2), .5 + .5 * sin(b.y * .2 + 2.1), .5 + .5 * sin(b.y * .2 + 4.2)] : COL.cyan);
   for (const m of MISS) { R.model('missile', m.x, m.y, 0, 0, 0, m.a - PI / 2, 1.1); R.sprite('flame', m.x - cos(m.a) * 1.1, m.y - sin(m.a) * 1.1, .24, .7, m.a - PI / 2, COL.cyan); }
-  for (const b of BEAMS) { const x = b.e.x + b.dx, y = b.e.y + b.dy, x2 = x + cos(b.a) * b.len, y2 = y + sin(b.a) * b.len; if (!b.on) { const k = b.t / b.tele; R.line('tele', x, y, x2, y2, .5, b.c, .35 + k * .65); R.sprite('glow', x, y, 1 + k * 3.4, 1 + k * 3.4, 0, b.c, k); if (rnd() < .5) { const a = rnd() * TAU; R.particle(x + cos(a) * 5, y + sin(a) * 5, 0, -cos(a) * 14, -sin(a) * 14, 0, .34, .24, b.c, 2, 0, .03); } } else { const k = min(1, (b.t - b.tele) * 12, (b.tele + b.dur - b.t) * 9); R.line('beam', x, y, x2, y2, b.w * 1.7 * max(.05, k), b.c, 1); R.sprite('glow', x, y, 5, 5, 0, b.c, 1.3 * k); } }
+  for (const b of BEAMS) { const x = b.e.x + b.dx, y = b.e.y + b.dy, x2 = x + cos(b.a) * b.len, y2 = y + sin(b.a) * b.len; if (!b.on) { const k = b.t / b.tele; R.line('tele', x, y, x2, y2, .5, b.c, .35 + k * .65); R.sprite('glow', x, y, 1 + k * 3.4, 1 + k * 3.4, 0, b.c, k); if (rnd() < .5) { const a = rnd() * TAU; R.particle(x + cos(a) * 5, y + sin(a) * 5, 0, -cos(a) * 14, -sin(a) * 14, 0, .34, .24, b.c, 2, 0, .03); } } else if (b.zig) { let px = x, py = y; const n = 13; for (let i = 1; i <= n; i++) { const q = i / n, j = i < n ? 2.2 : 0, nx = mixf(x, x + cos(b.a) * 90, q) + rr(-j, j), ny = mixf(y, y + sin(b.a) * 90, q) + rr(-j, j); R.line('beam', px, py, nx, ny, .9, b.c, 1.2); if (rnd() < .12) R.line('beam', nx, ny, nx + rr(-9, 9), ny - rr(2, 9), .35, b.c, .8); px = nx; py = ny; } R.env.flash = max(R.env.flash, .07 * SET.flash); } else { const k = min(1, (b.t - b.tele) * 12, (b.tele + b.dur - b.t) * 9); R.line('beam', x, y, x2, y2, b.w * 1.7 * max(.05, k), b.c, 1); R.sprite('glow', x, y, 5, 5, 0, b.c, 1.3 * k); } }
   for (const q of EB) { const g = min(1, .4 + q.t * 7) * (1 + .1 * beat); R.sprite('orb', q.x, q.y, q.w * g, q.h * g, atan2(-q.vx, q.vy), q.c, 1, 0, .3); }
   for (const i of ITEMS) { if (i.k === 'data') R.sprite('shard', i.x, i.y, .42, .68, i.a, COL.gold, 1.05); else { const n = POWER.findIndex((p) => p.k === i.k), c = i.k === 'vibe' ? [.5 + .5 * sin(t * 6), .5 + .5 * sin(t * 6 + 2.1), .5 + .5 * sin(t * 6 + 4.2)] : POWER[n].c, s = 1.9 + .12 * sin(t * 6); R.sprite('glow', i.x, i.y, 5, 5, 0, c, .45); R.sprite('icon', i.x, i.y, s, s, 0, c, 1, n); } }
   for (const a of ARCS) { let x = a.x1, y = a.y1; const n = 6; for (let i = 1; i <= n; i++) { const k = i / n, j = i < n ? 1.5 : 0, nx = mixf(a.x1, a.x2, k) + rr(-j, j), ny = mixf(a.y1, a.y2, k) + rr(-j, j); R.line('beam', x, y, nx, ny, .34, COL.ice, a.t * 6); x = nx; y = ny; } }
@@ -314,6 +306,7 @@ function draw(dt) {
 }
 function bar(x, y, w, k) { R.line('bolt', x - w, y, x + w, y, .16, [.25, .10, .08], .8, 0, 1); R.line('bolt', x - w, y, x - w + 2 * w * max(.02, k), y, .2, COL.coral, 1, 0, 1.1); }
 function drawBoss(b, t, beat) {
+  if (b.draw) return b.draw(t, beat * .6 + b.flash);
   const g = beat * .6 + b.flash, ds = b.dying ? clamp(1 - b.end / 1.9, 0, 1) * .45 : 0; const f = b.flash * .22;
   if (b.type === 'descent') { R.model('descent', b.x, b.y, 0, 0, sin(b.t * .5 + 1.5) * .22, PI, 1, f, g, ds); for (const s of [-1, 1]) R.sprite('flame', b.x + s * 1.5, b.y + 8.2, 1.2, 2.8 + rnd() * .5, PI, COL.coral, 1); if (b.armor() < 1 && !b.dying) R.sprite('hex', b.x, b.y - .6, 4, 4, t * .4, COL.gold, .55, b.flash, 3); }
   if (b.type === 'lattice') { R.model('lattice', b.x, b.y, 0, .3 * sin(t), .3 * cos(t * .8), t * .7, 1, f, g, ds); if (!b.dying) for (const p of b.plates) if (p.hp > 0) { const a = b.pa + p.i * TAU / 9; R.model('plate', b.x + cos(a) * b.pr, b.y + sin(a) * b.pr, 0, 0, 0, a - PI / 2, 1, p.flash * .6, beat); } R.sprite('ring', b.x, b.y, b.pr + 1.4, b.pr + 1.4, 0, COL.gold, .14, .1, -1); }
@@ -335,9 +328,9 @@ function moveCamera(dt) {
 let last = 0, slowFrames = 0, frames = 0;
 function frame(now) {
   requestAnimationFrame(frame); const raw = (now - last) / 1000; last = now; if (document.hidden) return; const dt = clamp(raw, .001, .034); G.real += dt;
-  if (G.mode !== 'pause' && G.mode !== 'upgrade') { const n = G.demo ? DEMO_SPEED : 1; for (let i = 0; i < n; i++) step(dt); } else R.begin(G.mode === 'upgrade' ? dt * .3 : 0); if (G.mode === 'title') { P.x = damp(P.x, 0, 3, dt); P.y = damp(P.y, 0, 3, dt); P.bank = sin(G.real * .7) * .10; P.pitch = 0; }
-  const v = R.env, m = G.mode; v.slow = damp(v.slow, P.ocOn ? 1 : 0, 9, dt); v.hit = max(0, v.hit - dt * 2.6); v.flash = max(0, v.flash - dt * 2.4); v.vibe = damp(v.vibe, P.vibe > 0 ? 1 : 0, 4, dt); v.hurt = damp(v.hurt, m === 'title' ? 0 : 1 - (S.earth ?? 100) / 100, 2, dt); v.dim = damp(v.dim, m === 'pause' ? .8 : m === 'upgrade' || m === 'over' ? .62 : 0, 8, dt); v.aberr = .0006 + v.warp * .003 + G.shake * .004; if (G.phase !== 'bonus') v.warp = damp(v.warp, 0, 3, dt); v.amb = damp(v.amb, m === 'title' ? 1 : .60, 2, dt); v.speed = m === 'title' ? 12 : 9;
-  const heat = m === 'title' ? 0 : m === 'play' ? clamp(.36 + .02 * min(G.wave, 12) + E.length * .012 + EB.length * .0012 + (boss ? .3 : 0) + (mult() - 1) * .03, 0, 1) : .22; A.set({ intensity: G.phase === 'bonus' ? .9 : heat, slow: P.ocOn ? .3 : 1, vibe: P.vibe > 0 }); moveCamera(dt); draw(m === 'pause' ? 0 : dt * G.slow); R.render(G.real); UI.tick(dt);
+  if (G.mode !== 'pause' && G.mode !== 'upgrade' && G.mode !== 'level') { const n = G.demo ? DEMO_SPEED : 1; for (let i = 0; i < n; i++) step(dt); } else R.begin(G.mode !== 'pause' ? dt * .3 : 0); if (G.mode === 'title' || G.mode === 'map') { const mp = G.mode === 'map'; P.x = damp(P.x, mp && innerWidth > 700 ? F.w * .3 : 0, 3, dt); P.y = damp(P.y, mp ? -F.h * (innerWidth > 700 ? .15 : .42) : 0, 3, dt); P.bank = sin(G.real * .7) * .10; P.pitch = 0; }
+  const v = R.env, m = G.mode; R.mixRate = m === 'map' ? 2.2 : .45; v.slow = damp(v.slow, P.ocOn ? 1 : 0, 9, dt); v.hit = max(0, v.hit - dt * 2.6); v.flash = max(0, v.flash - dt * 2.4); v.vibe = damp(v.vibe, P.vibe > 0 ? 1 : 0, 4, dt); v.hurt = damp(v.hurt, m === 'title' ? 0 : 1 - (S.earth ?? 100) / 100, 2, dt); v.dim = damp(v.dim, m === 'pause' ? .8 : m === 'upgrade' || m === 'over' || m === 'level' ? .62 : 0, 8, dt); v.aberr = .0006 + v.warp * .003 + G.shake * .004; if (G.phase !== 'bonus') v.warp = damp(v.warp, 0, 3, dt); v.amb = damp(v.amb, m === 'title' ? 1 : .60, 2, dt); v.speed = m === 'title' ? 12 : 9;
+  const heat = m === 'title' ? 0 : m === 'play' ? clamp(.34 + .02 * min(G.th, 14) + E.length * .012 + EB.length * .0012 + (boss ? .3 : 0) + (mult() - 1) * .03, 0, 1) : .22; A.set({ intensity: G.phase === 'bonus' ? .9 : heat, slow: P.ocOn ? .3 : 1, vibe: P.vibe > 0 }); moveCamera(dt); draw(m === 'pause' ? 0 : dt * G.slow); R.render(G.real); UI.tick(dt);
   if (++frames > 90 && !G.noScale && m === 'play') { slowFrames = damp(slowFrames, raw > .0225 && raw < .2 ? 1 : 0, 1.2, dt); if (slowFrames > .75 && R.scale > .5) { R.scale = R.scale - .15; layout(); slowFrames = 0; frames = 0; } } // drop resolution before dropping frames
 }
 let DEMO_SPEED = 1;

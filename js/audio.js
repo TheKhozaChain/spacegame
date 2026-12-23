@@ -1,14 +1,18 @@
 /* Everything you hear is synthesised live. The score is a step sequencer whose layers follow the action,
    and pick-ups, grazes and kills play notes from the current chord, so good play sounds musical. */
 const A = (() => {
-  let ac, master, music, sfx, lp, duck, rev, dly, noise, next = 0, step = 0, timer, ready = false;
+  let ac, master, music, sfx, lp, duck, rev, dly, dl, noise, next = 0, step = 0, timer, ready = false;
   let vol = { music: .7, sfx: .8 }, muted = false, slow = 1, vibe = false, boss = false, sector = 0, intensity = 0, beatAt = 0;
-  const BPM = 116, S16 = 60 / BPM / 4, hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
+  const TEMPO = [110, 114, 116, 112, 124, 120, 126, 132]; let S16 = 60 / 110 / 4; const hz = (m) => 440 * Math.pow(2, (m - 69) / 12);
   const PROG = [ // four bars per sector: [bass root, chord tones]
     [[33, [57, 60, 64, 71]], [29, [57, 60, 65, 72]], [36, [55, 60, 64, 71]], [31, [55, 59, 62, 69]]],
     [[38, [57, 62, 65, 72]], [34, [58, 62, 65, 69]], [41, [57, 60, 65, 72]], [36, [55, 60, 64, 70]]],
     [[28, [55, 59, 64, 66]], [36, [55, 60, 64, 71]], [33, [57, 60, 64, 71]], [35, [54, 59, 63, 69]]],
     [[30, [57, 61, 66, 68]], [26, [57, 62, 66, 69]], [35, [59, 62, 66, 73]], [25, [56, 61, 64, 71]]],
+    [[36, [55, 60, 63, 70]], [32, [56, 60, 63, 67]], [29, [56, 60, 65, 68]], [31, [55, 58, 62, 65]]],
+    [[33, [57, 60, 64, 69]], [33, [57, 60, 65, 69]], [32, [56, 59, 64, 68]], [31, [55, 59, 62, 67]]],
+    [[31, [58, 62, 65, 70]], [27, [58, 63, 67, 70]], [34, [58, 62, 65, 72]], [29, [57, 60, 65, 69]]],
+    [[28, [55, 59, 64, 67]], [29, [57, 60, 65, 69]], [28, [55, 59, 64, 71]], [27, [54, 58, 63, 66]]],
   ];
   const LEAD = [[0, 3], [3, 2], [6, 1], [8, 2], [11, 3], [14, 0]], LEAD2 = [[0, 2], [4, 3], [6, 2], [8, 1], [12, 0], [14, 1]];
   const G = (v, to) => { const g = ac.createGain(); g.gain.value = v; if (to) g.connect(to); return g; };
@@ -23,7 +27,7 @@ const A = (() => {
     noise = ac.createBuffer(1, ac.sampleRate * 2, ac.sampleRate); const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const ir = ac.createBuffer(2, ac.sampleRate * 2.6, ac.sampleRate); for (let c = 0; c < 2; c++) { const x = ir.getChannelData(c); for (let i = 0; i < x.length; i++) x[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / x.length, 3.2); }
     const cv = ac.createConvolver(); cv.buffer = ir; cv.connect(G(.55, lp)); rev = G(1, cv);
-    const dl = ac.createDelay(1), fb = G(.42), f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1900; f.Q.value = .5; dl.delayTime.value = S16 * 3; dly = G(1, dl); dl.connect(f); f.connect(fb); fb.connect(dl); f.connect(duck); f.connect(rev);
+    dl = ac.createDelay(1); const fb = G(.42), f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 1900; f.Q.value = .5; dl.delayTime.value = S16 * 3; dly = G(1, dl); dl.connect(f); f.connect(fb); fb.connect(dl); f.connect(duck); f.connect(rev);
     next = ac.currentTime + .08; timer = setInterval(tick, 25);
   }
   function env(g, t, a, peak, d, end = .0001) { g.gain.setValueAtTime(.0001, t); g.gain.linearRampToValueAtTime(peak, t + a); g.gain.exponentialRampToValueAtTime(end, t + a + d); }
@@ -38,7 +42,7 @@ const A = (() => {
     env(g, t, a, peak, len); s.connect(b); b.connect(g); let last = g; if (pan !== undefined && ac.createStereoPanner) { const p = ac.createStereoPanner(); p.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(p); last = p; }
     for (const x of [].concat(out)) last.connect(x); s.start(t, Math.random()); s.stop(t + a + len + .05);
   }
-  const chord = () => PROG[sector % 4][Math.floor(step / 16) % 4];
+  const chord = () => PROG[sector % 8][Math.floor(step / 16) % 4];
 
   function tick() {
     if (ac.state !== 'running') { next = ac.currentTime + .05; return; }
@@ -87,6 +91,10 @@ const A = (() => {
     slowOn: (t) => { osc('sawtooth', 700, t, .7, .10, [sfx, rev], { to: 60, cut: 2200 }); nz(t, .7, .12, 'bandpass', 3800, sfx, { to: 200, q: 2 }); },
     slowOff: (t) => osc('sawtooth', 70, t, .35, .09, [sfx, rev], { to: 700, cut: 2200 }),
     warn: (t) => { for (let i = 0; i < 4; i++) { osc('sawtooth', 233, t + i * .5, .34, .13, [sfx, rev], { cut: 1300 }); osc('sawtooth', 165, t + i * .5 + .17, .3, .11, [sfx, rev], { cut: 1100 }); } },
+    zap: (t, p) => { nz(t, .28, .34, 'highpass', 1500, [sfx, rev], { to: 5000, pan: p }); osc('sawtooth', 1500, t, .22, .13, sfx, { to: 70, cut: 5000, pan: p }); },
+    crack: (t, p) => { nz(t, .3, .30, 'bandpass', 900, sfx, { to: 160, q: .8, pan: p }); osc('triangle', 95, t, .22, .30, sfx, { to: 38, pan: p }); },
+    glass: (t, p) => { for (let i = 0; i < 7; i++) osc('sine', hz(chord()[1][i % 4] + 24 + 12 * (i > 3)), t + i * .025, .5, .05, [sfx, rev, dly], { pan: p }); nz(t, .5, .2, 'highpass', 4200, [sfx, rev], { pan: p }); },
+    star: (t, p, k) => { osc('triangle', hz(69 + k * 5), t, .7, .16, [sfx, rev, dly]); osc('sine', hz(81 + k * 5), t, .5, .08, [sfx, rev]); },
     clear: (t) => [0, 1, 2, 3, 2, 3].forEach((c, i) => osc('sawtooth', hz(chord()[1][c] + (i > 3 ? 12 : 0)), t + i * S16, .5, .075, [sfx, rev, dly], { cut: 3000, cutTo: 600 })),
     warp: (t) => { nz(t, 2.6, .24, 'bandpass', 180, [sfx, rev], { to: 5200, q: 1.4, a: 1.2 }); osc('sawtooth', 45, t, 2.6, .16, [sfx, rev], { to: 360, a: 1, cut: 700, cutTo: 3000 }); },
     voice: (t) => { for (let i = 0; i < 5; i++) osc('sawtooth', 58 + Math.random() * 46, t + i * .09, .12, .10, [sfx, rev], { cut: 900 + Math.random() * 900, q: 9 }); },
@@ -95,7 +103,7 @@ const A = (() => {
     if (gap && t - (lim[name] || 0) < gap) return; lim[name] = t; FX[name](t, Math.max(-.8, Math.min(.8, x)), k); }
 
   return { start, fx,
-    set(o) { if (o.boss !== undefined) boss = o.boss; if (o.vibe !== undefined) vibe = o.vibe; if (o.sector !== undefined) sector = o.sector; if (o.intensity !== undefined) intensity += (o.intensity - intensity) * .03;
+    set(o) { if (o.boss !== undefined) boss = o.boss; if (o.vibe !== undefined) vibe = o.vibe; if (o.sector !== undefined && o.sector !== sector) { sector = o.sector; S16 = 60 / TEMPO[sector % 8] / 4; if (ready) dl.delayTime.setTargetAtTime(S16 * 3, ac.currentTime, .2); } if (o.intensity !== undefined) intensity += (o.intensity - intensity) * .03;
       if (o.slow !== undefined && ready && o.slow !== slow) { slow = o.slow; lp.frequency.cancelScheduledValues(ac.currentTime); lp.frequency.setTargetAtTime(slow < 1 ? 620 : 20000, ac.currentTime, .10); } },
     volume(m, s) { vol = { music: m, sfx: s }; if (ready) { music.gain.value = m * .55; sfx.gain.value = s * .8; } },
     mute(m) { muted = m; if (ready) master.gain.setTargetAtTime(m ? 0 : .85, ac.currentTime, .02); }, get muted() { return muted; },
