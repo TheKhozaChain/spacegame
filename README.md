@@ -49,17 +49,15 @@ Each level is three waves and a boss, with three stars to earn. Upgrades are sav
 | `js/game.js` | Player, enemies, waves, bosses, upgrades, adaptation |
 | `js/levels.js` | Levels, difficulty, wave scripts, hazards, newer bosses, saved progress |
 | `js/ui.js` | Menus, HUD, input, start-up |
-| `js/leaderboard.js` | Online scores with an on-device fallback |
+| `js/leaderboard.js` | Best scores, saved on the device |
 
 Useful places to tune: `T` (enemy stats), `BOSS`, `UP` (upgrades), and `READS` (what the Overmind notices) in `js/game.js`; `LEVELS` (difficulty per level) and `writeWave` in `js/levels.js`.
 
-Open `/?demo` to watch the autopilot play, or `/?demo&level=4` to start it at a given level. Demo scores can't be posted.
+Open `/?demo` to watch the autopilot play, or `/?demo&level=4` to start it at a given level. Demo scores can't be saved.
 
-## Leaderboard
+## Scores
 
-Scores use the existing Supabase `leaderboard` table (`player_email`, `score`, `level_reached`, `enemies_destroyed`) with anonymous read and insert policies. Players enter a callsign, not an email. It is stored in `player_email` as `CALLSIGN@v2.example.com`, a reserved domain that can't receive mail. The suffix also keeps these scores separate from the first version of the game, which used a different points scale.
-
-Scores are sent by the browser, so they can be faked.
+Best scores, progress and settings are stored in the player's browser (`localStorage`). There is no server or shared leaderboard.
 
 ## Credits
 
