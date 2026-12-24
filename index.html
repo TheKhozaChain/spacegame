@@ -21,14 +21,16 @@
   <div id="bossbar" hidden><span id="bossname"></span><div><i id="bosshp"></i></div></div>
   <div class="bl"><div id="hull" aria-label="Hull"></div><div id="bombs" aria-label="Nova bombs"></div><div id="timers"></div></div>
   <div class="bc"><span>Earth</span><div><i id="earth"></i></div><b id="earthn">100</b></div>
-  <div class="br" id="ocwrap"><span id="oclabel">Overclock</span><div><i id="oc"></i></div></div>
-  <button id="tNova" class="touch">Nova</button><button id="tOC" class="touch">Slow</button>
+  <div class="br" id="ocwrap"><span id="ablabel"></span><div><i id="ab"></i></div><span id="oclabel">Overclock</span><div><i id="oc"></i></div></div>
+  <button id="tAb" class="touch">Move</button><button id="tNova" class="touch">Nova</button><button id="tOC" class="touch">Slow</button>
   <p id="say" aria-live="polite"></p><p id="hint"></p>
 </div>
 <div id="card"><i></i><b></b><span></span></div>
 <div id="banner"><b></b><span></span></div>
 <div id="warn" hidden><i>Warning</i><b></b><span></span></div>
 <div id="pops"></div>
+<canvas id="face" width="300" height="300" hidden aria-hidden="true"></canvas>
+<div id="finish" hidden><b>Finish it</b><span></span></div>
 
 <section id="title" class="screen">
   <h1>AI Space<br>Defender</h1>
@@ -38,11 +40,11 @@
 </section>
 
 <section id="map" class="screen" hidden>
-  <div id="minfo"><h2 id="mname"></h2><p id="mhint"></p><p class="mrow"><span id="mboss"></span><span id="mbest"></span></p><nav><button id="mapgo" class="go">Launch</button><button id="mapback">Back</button></nav></div>
+  <div id="minfo"><h2 id="mname"></h2><p id="mhint"></p><p class="mrow"><span id="mboss"></span><span id="mbest"></span></p><div id="hangar"><p class="mrow"><span id="mstars"></span><span id="mgrudge"></span></p><div id="ships" role="group" aria-label="Ships"></div><p id="shipd"></p></div><nav><button id="mapgo" class="go">Launch</button><button id="mapback">Back</button></nav></div>
   <div id="nodes" role="group" aria-label="Levels"></div>
 </section>
 
-<section id="leveldone" class="screen" hidden><h2 id="ldname"></h2><p id="ldpts"></p><ul id="ldstars"></ul><nav><button id="next" class="go"></button></nav></section>
+<section id="leveldone" class="screen" hidden><h2 id="ldname"></h2><p id="ldpts"></p><ul id="ldstars"></ul><p id="ldship"></p><nav><button id="next" class="go"></button></nav></section>
 
 <section id="draft" class="screen" hidden>
   <div id="read"><p></p><p></p></div>
@@ -54,6 +56,7 @@
 
 <section id="over" class="screen" hidden>
   <h2 id="why"></h2>
+  <p id="epi"></p>
   <div id="final"></div>
   <dl id="stats"></dl>
   <form id="submit"><label for="callsign">Callsign</label><input id="callsign" maxlength="12" autocomplete="off" spellcheck="false" placeholder="2 to 12 letters or numbers"><button id="send">Save score</button></form>
@@ -67,12 +70,14 @@
     <dt>Move</dt><dd>Arrow keys, WASD, mouse, or drag with a finger</dd>
     <dt>Fire</dt><dd>Hold Space or the mouse button. Automatic on touch</dd>
     <dt>Overclock</dt><dd>Shift, E or right-click. Slows everything except you</dd>
+    <dt>Ship’s move</dt><dd>Q, F or C. Every ship has its own</dd>
     <dt>Nova bomb</dt><dd>X or B. Clears the field</dd>
     <dt>Pause, mute</dt><dd>P or Esc, M</dd>
   </dl>
   <p>Fly close to enemy shots without touching them to charge Overclock. Only the bright dot at the centre of your ship can be hit.</p>
   <p>Enemies that get past you strike Earth. The run ends if your hull or Earth reaches zero.</p>
-  <p>Every level has three stars. Your upgrades are saved at the start of each level, so you can retry from there. Retrying starts your score again from zero.</p>
+  <p>The Overmind remembers you between runs. It sends more of whatever kills you, and every boss you break deepens its grudge, which raises your score.</p>
+  <p>Every level has three stars. Stars unlock new ships. Your upgrades are saved at the start of each level, so you can retry from there. Retrying starts your score again from zero.</p>
   <nav><button data-close>Back</button></nav></section>
 <section id="settings" class="screen panel" hidden><h2>Settings</h2>
   <label for="sMusic">Music</label><input id="sMusic" type="range" min="0" max="1" step=".05">
@@ -80,6 +85,8 @@
   <label for="sShake">Screen shake</label><input id="sShake" type="range" min="0" max="1" step=".1">
   <label for="sFlash">Flashes</label><input id="sFlash" type="range" min="0" max="1" step=".1">
   <label for="sAuto">Fire automatically</label><input id="sAuto" type="checkbox">
+  <label for="sWords">Overmind speaks aloud (uses your device’s voice)</label><input id="sWords" type="checkbox">
+  <div><button id="forget">Erase its memory of me</button></div>
   <nav><button data-close>Back</button></nav></section>
 
 <script src="js/vendor/three-0.160.0.min.js"></script>
@@ -89,6 +96,9 @@
 <script src="js/leaderboard.js"></script>
 <script src="js/game.js"></script>
 <script src="js/levels.js"></script>
+<script src="js/rival.js"></script>
+<script src="js/ships.js"></script>
+<script src="js/events.js"></script>
 <script src="js/ui.js"></script>
 </body>
 </html>

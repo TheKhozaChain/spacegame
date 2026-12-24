@@ -97,6 +97,12 @@ const A = (() => {
     star: (t, p, k) => { osc('triangle', hz(69 + k * 5), t, .7, .16, [sfx, rev, dly]); osc('sine', hz(81 + k * 5), t, .5, .08, [sfx, rev]); },
     clear: (t) => [0, 1, 2, 3, 2, 3].forEach((c, i) => osc('sawtooth', hz(chord()[1][c] + (i > 3 ? 12 : 0)), t + i * S16, .5, .075, [sfx, rev, dly], { cut: 3000, cutTo: 600 })),
     warp: (t) => { nz(t, 2.6, .24, 'bandpass', 180, [sfx, rev], { to: 5200, q: 1.4, a: 1.2 }); osc('sawtooth', 45, t, 2.6, .16, [sfx, rev], { to: 360, a: 1, cut: 700, cutTo: 3000 }); },
+    // A machine voice: buzzing vowels shaped by two formants, with noise for the consonants. The rhythm follows the text.
+    speak: (t, p, text) => { const V = { a: [730, 1090], e: [530, 1840], i: [300, 2250], o: [570, 840], u: [330, 870], y: [300, 2100] }, s = String(text).toLowerCase(), end = t + 4.4; let n = 0;
+      for (const ch of s) { if (t > end) break; const v = V[ch]; if (v) { const f = 74 - 14 * (n / s.length) + Math.random() * 7, o = ac.createOscillator(), o2 = ac.createOscillator(), g = ac.createGain(); o.type = o2.type = 'sawtooth'; o.frequency.setValueAtTime(f, t); o2.frequency.setValueAtTime(f * 1.012, t); o.frequency.linearRampToValueAtTime(f * .93, t + .14); env(g, t, .012, .34, .15);
+          for (const [i, h] of v.entries()) { const b = ac.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = h * .86; b.Q.value = 7; o.connect(b); o2.connect(b); const q = G(i ? .55 : 1, g); b.connect(q); } g.connect(sfx); g.connect(rev); for (const x of [o, o2]) { x.start(t); x.stop(t + .2); } t += .078; }
+        else if ('stkpcfxz'.includes(ch)) { nz(t, .028, .07, 'highpass', ch === 's' || ch === 'z' ? 5200 : 2600, sfx); t += .034; } else t += ch === ' ' ? .03 : '.,?'.includes(ch) ? .15 : .024; n++; } },
+    dash: (t, p) => { nz(t, .24, .26, 'bandpass', 700, [sfx, rev], { to: 4600, q: 1.4, pan: p }); osc('sawtooth', 210, t, .18, .10, sfx, { to: 900, cut: 3000, pan: p }); },
     voice: (t) => { for (let i = 0; i < 5; i++) osc('sawtooth', 58 + Math.random() * 46, t + i * .09, .12, .10, [sfx, rev], { cut: 900 + Math.random() * 900, q: 9 }); },
   };
   function fx(name, x = 0, k = 1) { if (!ready || muted || ac.state !== 'running') return; const t = ac.currentTime, gap = { shoot: .045, hit: .03, graze: .045, shard: .03, kill: .025, tink: .05, big: .08, type: .03 }[name] || 0;
